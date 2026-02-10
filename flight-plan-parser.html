@@ -1,0 +1,4200 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- PWA Configuration -->
+    <meta name="description" content="Professional flight planning tool for pilots with OFP parser, alternate airports, PA announcements, and reference cards">
+    <meta name="theme-color" content="#06B6D4">
+    
+    <!-- iOS Meta Tags -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Cockpit Tools">
+    
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="/manifest.json">
+    
+    <!-- Icons -->
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192x192.png">
+    <link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512x512.png">
+    <link rel="apple-touch-icon" sizes="152x152" href="/icons/icon-152x152.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-192x192.png">
+    
+    <title>Cockpit Tools - Flight Planning Assistant</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+    * {
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+    }
+    
+    /* Theme Variables */
+    :root {
+        /* Dark Theme (Default) */
+        --bg-primary: linear-gradient(135deg, #000000 0%, #0a0a0a 50%, #000000 100%);
+        --bg-card: linear-gradient(135deg, rgba(20, 20, 20, 0.9) 0%, rgba(10, 10, 10, 0.9) 100%);
+        --bg-glass: rgba(15, 15, 15, 0.8);
+        --bg-input: rgba(20, 20, 20, 0.6);
+        --bg-input-focus: rgba(20, 20, 20, 0.9);
+        --bg-note: rgba(20, 20, 20, 0.9);
+        --bg-filter: rgba(30, 30, 30, 0.8);
+        --bg-filter-hover: rgba(40, 40, 40, 0.9);
+        
+        --text-primary: #E5E5E5;
+        --text-secondary: #9CA3AF;
+        --text-muted: #6B7280;
+        
+        --border-primary: rgba(255, 255, 255, 0.05);
+        --border-secondary: rgba(255, 255, 255, 0.08);
+        --border-input: rgba(255, 255, 255, 0.1);
+        
+        --shadow-card: 0 8px 32px rgba(0, 0, 0, 0.4);
+        --shadow-card-hover: 0 12px 48px rgba(6, 182, 212, 0.1);
+    }
+    
+    /* Light Theme */
+    [data-theme="light"] {
+        --bg-primary: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 50%, #f8fafc 100%);
+        --bg-card: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(248, 250, 252, 0.95) 100%);
+        --bg-glass: rgba(255, 255, 255, 0.9);
+        --bg-input: rgba(248, 250, 252, 0.8);
+        --bg-input-focus: rgba(255, 255, 255, 1);
+        --bg-note: rgba(255, 255, 255, 0.95);
+        --bg-filter: rgba(241, 245, 249, 0.9);
+        --bg-filter-hover: rgba(226, 232, 240, 0.95);
+        
+        --text-primary: #1e293b;
+        --text-secondary: #475569;
+        --text-muted: #94a3b8;
+        
+        --border-primary: rgba(0, 0, 0, 0.08);
+        --border-secondary: rgba(0, 0, 0, 0.12);
+        --border-input: rgba(0, 0, 0, 0.15);
+        
+        --shadow-card: 0 8px 32px rgba(0, 0, 0, 0.08);
+        --shadow-card-hover: 0 12px 48px rgba(6, 182, 212, 0.15);
+    }
+    
+    body {
+        background: var(--bg-primary);
+        color: var(--text-primary);
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        min-height: 100vh;
+        transition: background 0.3s ease, color 0.3s ease;
+    }
+    
+    .accent-cyan { color: #06B6D4; }
+    .accent-amber { color: #F59E0B; }
+    .accent-green { color: #10B981; }
+    .accent-purple { color: #A855F7; }
+    
+    .glass-card {
+        background: var(--bg-glass);
+        backdrop-filter: blur(20px);
+        border: 1px solid var(--border-primary);
+        border-radius: 1rem;
+        box-shadow: var(--shadow-card);
+        transition: all 0.3s ease;
+    }
+    
+    .glass-card:hover {
+        border-color: rgba(6, 182, 212, 0.2);
+        box-shadow: var(--shadow-card-hover);
+    }
+    
+    .data-card {
+        background: var(--bg-card);
+        border: 1px solid var(--border-secondary);
+        border-radius: 0.75rem;
+        padding: 1.5rem;
+        transition: all 0.3s ease;
+        position: relative;
+        overflow: hidden;
+    }
+    
+    .data-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 2px;
+        background: linear-gradient(90deg, transparent, #06B6D4, transparent);
+        opacity: 0;
+        transition: opacity 0.3s ease;
+    }
+    
+    .data-card:hover::before {
+        opacity: 1;
+    }
+    
+    .data-card:hover {
+        border-color: rgba(6, 182, 212, 0.3);
+        transform: translateY(-2px);
+    }
+    
+    textarea, input, select {
+        background: var(--bg-input);
+        color: var(--text-primary);
+        border: 1px solid var(--border-input);
+        transition: all 0.3s ease;
+    }
+    
+    textarea:focus, input:focus, select:focus {
+        outline: none;
+        border-color: #06B6D4;
+        background: var(--bg-input-focus);
+        box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.1);
+    }
+    
+    .btn-primary {
+        background: linear-gradient(135deg, #06B6D4 0%, #0891B2 100%);
+        color: #000;
+        font-weight: 700;
+        padding: 1.25rem 3rem;
+        border-radius: 0.75rem;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        border: none;
+        box-shadow: 0 4px 20px rgba(6, 182, 212, 0.3);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    
+    .btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 30px rgba(6, 182, 212, 0.5);
+    }
+    
+    .btn-primary:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+        transform: none;
+    }
+    
+    .btn-secondary {
+        background: linear-gradient(135deg, #F59E0B 0%, #D97706 100%);
+        color: #000;
+        font-weight: 700;
+        padding: 0.875rem 2rem;
+        border-radius: 0.75rem;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        border: none;
+        box-shadow: 0 4px 20px rgba(245, 158, 11, 0.3);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    
+    .btn-secondary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 30px rgba(245, 158, 11, 0.5);
+    }
+    
+    .btn-icon {
+        background: transparent;
+        color: var(--text-primary);
+        font-size: 1.25rem;
+        padding: 0.5rem;
+        border-radius: 0.5rem;
+        border: 1px solid var(--border-secondary);
+        cursor: pointer;
+        transition: all 0.2s ease;
+        opacity: 0.7;
+    }
+    
+    .btn-icon:hover {
+        opacity: 1;
+        background: var(--bg-card);
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+    
+    .filter-btn {
+        background: var(--bg-filter);
+        color: var(--text-secondary);
+        padding: 0.5rem 1rem;
+        border-radius: 0.5rem;
+        border: 1px solid var(--border-input);
+        cursor: pointer;
+        transition: all 0.3s ease;
+        font-size: 0.875rem;
+        font-weight: 500;
+    }
+    
+    .filter-btn:hover {
+        background: var(--bg-filter-hover);
+        border-color: rgba(245, 158, 11, 0.3);
+    }
+    
+    .filter-btn.active {
+        background: linear-gradient(135deg, #F59E0B 0%, #D97706 100%);
+        color: #000;
+        border-color: #F59E0B;
+        font-weight: 700;
+    }
+    
+    .note-card {
+        background: var(--bg-note);
+        border: 1px solid var(--border-input);
+        border-radius: 0.75rem;
+        padding: 1rem;
+        transition: all 0.3s ease;
+    }
+    
+    .note-card:hover {
+        border-color: rgba(245, 158, 11, 0.3);
+        box-shadow: 0 4px 20px rgba(245, 158, 11, 0.1);
+    }
+    
+    .note-card.priority-important {
+        border-left: 4px solid #F59E0B;
+    }
+    
+    .note-card.priority-urgent {
+        border-left: 4px solid #EF4444;
+    }
+    
+    .note-card.pinned {
+        background: rgba(245, 158, 11, 0.05);
+        border-color: rgba(245, 158, 11, 0.3);
+    }
+    
+    .btn-success {
+        background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+        color: #000;
+        font-weight: 700;
+        padding: 0.875rem 2rem;
+        border-radius: 0.75rem;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        border: none;
+        box-shadow: 0 4px 20px rgba(16, 185, 129, 0.3);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    
+    .btn-success:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 30px rgba(16, 185, 129, 0.5);
+    }
+    
+    .btn-small {
+        padding: 0.5rem 1rem;
+        font-size: 0.875rem;
+    }
+    
+    .btn-outline {
+        background: transparent;
+        border: 2px solid #06B6D4;
+        color: #06B6D4;
+    }
+    
+    .btn-outline:hover {
+        background: rgba(6, 182, 212, 0.1);
+    }
+    
+    .grid-dashboard {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 1.5rem;
+    }
+    
+    @media (min-width: 768px) {
+        .grid-dashboard {
+            grid-template-columns: repeat(2, 1fr);
+        }
+    }
+    
+    @media (min-width: 1024px) {
+        .grid-dashboard-3 {
+            grid-template-columns: repeat(3, 1fr);
+        }
+    }
+    
+    .label {
+        color: #9CA3AF;
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        font-weight: 600;
+        margin-bottom: 0.5rem;
+    }
+    
+    .value {
+        color: #E5E5E5;
+        font-size: 1.5rem;
+        font-weight: 700;
+        margin-top: 0.25rem;
+        letter-spacing: -0.02em;
+    }
+    
+    .value-large {
+        color: #06B6D4;
+        font-size: 2.5rem;
+        font-weight: 800;
+        text-shadow: 0 0 20px rgba(6, 182, 212, 0.3);
+    }
+    
+    .section-title {
+        font-size: 1.75rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        margin-bottom: 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+    
+    .section-title::before {
+        content: '';
+        width: 4px;
+        height: 1.75rem;
+        background: linear-gradient(180deg, #06B6D4, #0891B2);
+        border-radius: 2px;
+    }
+    
+    .reference-item {
+        background: rgba(20, 20, 20, 0.6);
+        padding: 0.875rem 1.25rem;
+        margin: 0.75rem 0;
+        border-left: 3px solid #F59E0B;
+        border-radius: 0.5rem;
+        transition: all 0.3s ease;
+        font-weight: 500;
+    }
+    
+    .reference-item:hover {
+        background: rgba(30, 30, 30, 0.8);
+        border-left-width: 4px;
+        padding-left: 1.5rem;
+    }
+    
+    .alternate-item {
+        background: linear-gradient(135deg, rgba(20, 20, 20, 0.8) 0%, rgba(15, 15, 15, 0.8) 100%);
+        padding: 1rem 1.25rem;
+        margin: 0.75rem 0;
+        border-radius: 0.75rem;
+        border: 1px solid rgba(255, 255, 255, 0.05);
+        font-size: 0.95rem;
+        transition: all 0.3s ease;
+    }
+    
+    .alternate-item:hover {
+        border-color: rgba(6, 182, 212, 0.3);
+        transform: translateX(4px);
+    }
+    
+    .nav-tabs {
+        display: flex;
+        gap: 0.5rem;
+        margin-bottom: 2rem;
+        border-bottom: 2px solid rgba(255, 255, 255, 0.05);
+        padding-bottom: 0.5rem;
+    }
+    
+    .nav-tab {
+        padding: 0.875rem 2rem;
+        background: rgba(20, 20, 20, 0.4);
+        border: 1px solid rgba(255, 255, 255, 0.05);
+        border-radius: 0.75rem 0.75rem 0 0;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        font-weight: 600;
+        color: #9CA3AF;
+    }
+    
+    .nav-tab:hover {
+        background: rgba(30, 30, 30, 0.6);
+        color: #E5E5E5;
+    }
+    
+    .nav-tab.active {
+        background: linear-gradient(135deg, rgba(6, 182, 212, 0.2) 0%, rgba(8, 145, 178, 0.2) 100%);
+        border-color: rgba(6, 182, 212, 0.3);
+        color: #06B6D4;
+    }
+    
+    .pa-template-item {
+        background: rgba(20, 20, 20, 0.6);
+        padding: 1rem;
+        margin: 0.75rem 0;
+        border-radius: 0.75rem;
+        border: 1px solid rgba(255, 255, 255, 0.05);
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+    
+    .pa-template-item:hover {
+        border-color: rgba(168, 85, 247, 0.3);
+        background: rgba(30, 30, 30, 0.8);
+        transform: translateX(4px);
+    }
+    
+    .pa-template-item.selected {
+        border-color: rgba(168, 85, 247, 0.5);
+        background: rgba(168, 85, 247, 0.1);
+    }
+        .tag-badge {
+        display: inline-block;
+        padding: 0.25rem 0.75rem;
+        background: rgba(6, 182, 212, 0.2);
+        border: 1px solid rgba(6, 182, 212, 0.3);
+        border-radius: 0.5rem;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #06B6D4;
+        margin: 0.25rem;
+    }
+    
+    .tag-badge:hover {
+        background: rgba(6, 182, 212, 0.4);
+        border-color: rgba(6, 182, 212, 0.6);
+        transform: translateY(-1px);
+        box-shadow: 0 2px 8px rgba(6, 182, 212, 0.3);
+    }    font-family: 'Courier New', monospace;
+    }
+    
+    .progress-bar {
+        width: 100%;
+        height: 8px;
+        background: rgba(20, 20, 20, 0.6);
+        border-radius: 1rem;
+        overflow: hidden;
+        margin: 1rem 0;
+    }
+    
+    .progress-fill {
+        height: 100%;
+        background: linear-gradient(90deg, #06B6D4, #0891B2);
+        transition: width 0.3s ease;
+        border-radius: 1rem;
+    }
+    
+    .fade-in {
+        animation: fadeIn 0.5s ease-in;
+    }
+    
+    @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(20px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    
+    .pulse {
+        animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    
+    @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: .7; }
+    }
+    
+    #imagePreview {
+        max-width: 100%;
+        max-height: 400px;
+        border-radius: 0.75rem;
+        margin: 1rem 0;
+    }
+    
+    input[type="file"] {
+        display: none;
+    }
+
+    /* Contenteditable styling */
+    .value[contenteditable="true"]:focus {
+        outline: 1px solid #06B6D4;
+        border-radius: 4px;
+        padding: 2px 4px;
+        background: rgba(6, 182, 212, 0.05);
+    }
+
+    .value[contenteditable="true"]:hover {
+        outline: 1px dashed rgba(255,255,255,0.15);
+        border-radius: 4px;
+    }
+
+    /* Save indicator toast */
+    .save-toast {
+        position: fixed;
+        bottom: 2rem;
+        right: 2rem;
+        background: rgba(16, 185, 129, 0.9);
+        color: #000;
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.75rem;
+        font-weight: 700;
+        font-size: 0.875rem;
+        z-index: 9999;
+        opacity: 0;
+        transform: translateY(10px);
+        transition: all 0.3s ease;
+        pointer-events: none;
+    }
+
+    .save-toast.show {
+        opacity: 1;
+        transform: translateY(0);
+    }
+</style>
+
+</head>
+<body class="p-4 md:p-8">
+    <!-- Save Toast -->
+    <div id="saveToast" class="save-toast">✅ Saved</div>
+
+<!-- Input View -->
+<div id="inputView" class="max-w-5xl mx-auto fade-in">
+    <div class="text-center mb-12">
+        <div class="mb-4">
+            <span class="text-6xl">✈️</span>
+        </div>
+        <h1 class="text-5xl md:text-6xl font-black accent-cyan mb-4" style="letter-spacing: -0.02em;">
+            COCKPIT TOOLS
+        </h1>
+        <p class="text-gray-400 text-lg">Paste OFP text or upload a photo</p>
+    </div>
+    <div class="glass-card p-8">
+        <!-- Upload Section -->
+        <div class="mb-6 text-center">
+            <input type="file" id="pdfInput" accept="application/pdf" onchange="handlePDFUpload(event)" class="hidden">
+            <input type="file" id="imageInput" accept="image/*" onchange="handleImageUpload(event)" class="hidden">
+            
+            <div class="flex gap-3 justify-center mb-4">
+                <button onclick="document.getElementById('pdfInput').click()" class="btn-primary" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%);">
+                    📄 UPLOAD PDF (Recomendado)
+                </button>
+                <button onclick="document.getElementById('imageInput').click()" class="btn-primary btn-outline">
+                    📷 UPLOAD FOTO
+                </button>
+            </div>
+            <div id="ocrStatus" class="hidden">
+                <div class="progress-bar">
+                    <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+                </div>
+                <p id="ocrMessage" class="text-sm text-gray-400 mt-2">Processing image...</p>
+            </div>
+            <img id="imagePreview" class="hidden" alt="OFP Preview">
+        </div>
+        
+        <div class="text-center mb-4">
+            <span class="text-gray-500">— OR —</span>
+        </div>
+        
+        <div class="relative">
+            <textarea id="rawInput" rows="18" class="w-full p-6 rounded-lg text-sm" placeholder="Paste OFP text here..."></textarea>
+            <button onclick="clearTextarea()" class="absolute top-2 right-2 bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded-lg text-sm transition-all" title="Clear text">
+                🗑️ Clear
+            </button>
+        </div>
+        <div class="text-center mt-8 flex flex-col sm:flex-row gap-4 justify-center">
+            <button id="loadButton" onclick="loadFlightPlan()" class="btn-primary">
+                🚀 LOAD FLIGHT PLAN
+            </button>
+            <button onclick="skipUpload()" class="btn-secondary">
+                ⏭️ SKIP
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Dashboard View -->
+<div id="dashboardView" class="hidden max-w-7xl mx-auto fade-in">
+    <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+        <div>
+            <h1 class="text-4xl md:text-5xl font-black accent-cyan" style="letter-spacing: -0.02em;">
+                ✈️ COCKPIT TOOLS
+            </h1>
+        </div>
+        <div class="flex gap-3">
+            <button id="themeToggle" onclick="toggleTheme()" class="btn-icon" title="Toggle Dark/Light Mode">
+                🌙
+            </button>
+            <button onclick="exportBackup()" class="btn-icon" title="Export Backup">
+                💾
+            </button>
+            <button onclick="document.getElementById('restoreFileInput').click()" class="btn-icon" title="Import Backup">
+                📥
+            </button>
+            <input type="file" id="restoreFileInput" accept=".json" style="display: none;" onchange="importBackup(event)">
+            <button onclick="resetFlightPlan()" class="btn-secondary">
+                🔄 RESET
+            </button>
+            <button onclick="editRawData()" class="btn-secondary">
+                ✏️ EDIT DATA
+            </button>
+        </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="nav-tabs">
+        <div class="nav-tab active" onclick="switchTab('flightplan')">📋 Flight Plan</div>
+        <div class="nav-tab" onclick="switchTab('pa')">📢 PA Announcements</div>
+        <div class="nav-tab" onclick="switchTab('checklist')">✅ Checklist/Remarks</div>
+        <div class="nav-tab" onclick="switchTab('notes')">📝 NOTES</div>
+        <div class="nav-tab" onclick="switchTab('times')">⏱️ TIMES/REST</div>
+    </div>
+
+    <!-- Flight Plan Tab -->
+    <div id="flightplanTab" class="tab-content">
+        <!-- Flight Info Section -->
+        <div class="glass-card p-6 mb-6">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="section-title accent-cyan" style="margin: 0;">Flight Information</h2>
+                <div style="display: flex; gap: 1rem;">
+                    <div style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 0.5rem 1rem;">
+                        <span class="text-xs text-gray-400 mr-2">FL:</span>
+                        <span id="flightLevel" contenteditable="true" style="cursor: text; color: #A855F7; font-weight: 600;">-</span>
+                    </div>
+                    <div style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 0.5rem 1rem;">
+                        <span class="text-xs text-gray-400 mr-2">OFP:</span>
+                        <span id="ofpNumber" contenteditable="true" style="cursor: text; color: #06B6D4; font-weight: 600;">-</span>
+                    </div>
+                </div>
+            </div>
+            <div class="grid-dashboard grid-dashboard-3">
+                <div style="display: flex; flex-direction: column; gap: 1rem;">
+                    <div class="data-card">
+                        <div class="label">CALLSIGN / FLIGHT</div>
+                        <div class="value" id="callsignFlight" contenteditable="true" style="cursor: text;">-</div>
+                    </div>
+                    <div class="data-card">
+                        <div class="label">TYPE / REG</div>
+                        <div class="value" id="typeReg" contenteditable="true" style="cursor: text;">-</div>
+                    </div>
+                </div>
+                <div class="data-card" style="padding: 1.5rem;">
+                    <div class="label mb-3">DEPARTURE</div>
+                    <div class="value accent-green text-4xl font-bold mb-4" id="departure" contenteditable="true" style="cursor: text;">-</div>
+                    <div class="grid grid-cols-3 gap-3 mb-3">
+                        <div style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 0.75rem;">
+                            <div class="text-xs text-gray-400 mb-2">ATIS</div>
+                            <input type="text" id="depAtis" class="w-full bg-transparent border-none text-center text-lg font-semibold text-white focus:outline-none" placeholder="-" oninput="saveToLocalStorage()" style="padding: 0; text-transform: uppercase;">
+                        </div>
+                        <div style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 0.75rem;">
+                            <div class="text-xs text-gray-400 mb-2">GATE</div>
+                            <input type="text" id="depGate" class="w-full bg-transparent border-none text-center text-lg font-semibold text-white focus:outline-none" placeholder="-" oninput="saveToLocalStorage()" style="padding: 0; text-transform: uppercase;">
+                        </div>
+                        <div style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 0.75rem;">
+                            <div class="text-xs text-gray-400 mb-2">CI</div>
+                            <input type="text" id="depCI" class="w-full bg-transparent border-none text-center text-lg font-semibold text-white focus:outline-none" placeholder="-" oninput="saveToLocalStorage()" style="padding: 0; text-transform: uppercase;">
+                        </div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 0.75rem;">
+                        <div style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 0.75rem;">
+                            <div class="text-xs text-gray-400 mb-2">RWY</div>
+                            <input type="text" id="depRwy" class="w-full bg-transparent border-none text-center text-lg font-semibold text-white focus:outline-none" placeholder="-" oninput="saveToLocalStorage()" style="padding: 0; text-transform: uppercase;">
+                        </div>
+                        <div style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 0.75rem;">
+                            <div class="text-xs text-gray-400 mb-2">SID</div>
+                            <input type="text" id="depSid" class="w-full bg-transparent border-none text-center text-lg font-semibold text-white focus:outline-none" placeholder="-" oninput="saveToLocalStorage()" style="padding: 0; text-transform: uppercase;">
+                        </div>
+                    </div>
+                </div>
+                <div class="data-card" style="padding: 1.5rem;">
+                    <div class="label mb-3">ARRIVAL</div>
+                    <div class="value accent-amber text-4xl font-bold mb-4" id="arrival" contenteditable="true" style="cursor: text;">-</div>
+                    <div class="grid grid-cols-2 gap-3 mb-3">
+                        <div style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 0.75rem;">
+                            <div class="text-xs text-gray-400 mb-2">ATIS</div>
+                            <input type="text" id="arrAtis" class="w-full bg-transparent border-none text-center text-lg font-semibold text-white focus:outline-none" placeholder="-" oninput="saveToLocalStorage()" style="padding: 0; text-transform: uppercase;">
+                        </div>
+                        <div style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 0.75rem;">
+                            <div class="text-xs text-gray-400 mb-2">GATE</div>
+                            <input type="text" id="arrGate" class="w-full bg-transparent border-none text-center text-lg font-semibold text-white focus:outline-none" placeholder="-" oninput="saveToLocalStorage()" style="padding: 0; text-transform: uppercase;">
+                        </div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 0.75rem;">
+                        <div style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 0.75rem;">
+                            <div class="text-xs text-gray-400 mb-2">RWY</div>
+                            <input type="text" id="arrRwy" class="w-full bg-transparent border-none text-center text-lg font-semibold text-white focus:outline-none" placeholder="-" oninput="saveToLocalStorage()" style="padding: 0; text-transform: uppercase;">
+                        </div>
+                        <div style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 0.75rem;">
+                            <div class="text-xs text-gray-400 mb-2">STAR</div>
+                            <input type="text" id="arrStar" class="w-full bg-transparent border-none text-center text-lg font-semibold text-white focus:outline-none" placeholder="-" oninput="saveToLocalStorage()" style="padding: 0; text-transform: uppercase;">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Times Section -->
+        <div class="glass-card p-6 mb-6">
+            <h2 class="section-title accent-cyan">Schedule & Times</h2>
+            <div class="grid-dashboard">
+                <div class="data-card" style="padding: 1.5rem;">
+                    <div class="label mb-3">STD (Scheduled Departure)</div>
+                    <div class="value text-3xl font-bold mb-4" id="std" contenteditable="true" style="cursor: text;">-</div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 0.75rem;">
+                            <div class="text-xs text-gray-400 mb-2">ATD (Actual)</div>
+                            <input type="text" id="atd" class="w-full bg-transparent border-none text-center text-lg font-semibold text-white focus:outline-none" placeholder="DD/HHMM" oninput="calculateDelay('departure')" style="padding: 0; text-transform: uppercase;">
+                        </div>
+                        <div style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 0.75rem;">
+                            <div class="text-xs text-gray-400 mb-2">DELAY</div>
+                            <div id="departureDelay" class="text-center text-lg font-semibold" style="color: #10B981;">-</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="data-card" style="padding: 1.5rem;">
+                    <div class="label mb-3">STA (Scheduled Arrival)</div>
+                    <div class="value text-3xl font-bold mb-4" id="sta" contenteditable="true" style="cursor: text;">-</div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 0.75rem;">
+                            <div class="text-xs text-gray-400 mb-2">ATA (Actual)</div>
+                            <input type="text" id="ata" class="w-full bg-transparent border-none text-center text-lg font-semibold text-white focus:outline-none" placeholder="DD/HHMM" oninput="calculateDelay('arrival')" style="padding: 0; text-transform: uppercase;">
+                        </div>
+                        <div style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 0.75rem;">
+                            <div class="text-xs text-gray-400 mb-2">DELAY</div>
+                            <div id="arrivalDelay" class="text-center text-lg font-semibold" style="color: #10B981;">-</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="data-card">
+                    <div class="label">Flight Time</div>
+                    <div class="value accent-cyan" id="flightTime" contenteditable="true" style="cursor: text;">-</div>
+                </div>
+                <div class="data-card">
+                    <div class="label">Block Time</div>
+                    <div class="value" id="blockTime" contenteditable="true" style="cursor: text;">-</div>
+                </div>
+                <div class="data-card">
+                    <div class="label">Daily Check (Last Valid)</div>
+                    <div class="value" id="dailyCheck" contenteditable="true" style="cursor: text;">-</div>
+                    <div id="dailyCheckWarning" class="text-red-500 text-sm font-semibold mt-2 hidden">
+                        ⚠️ Daily Check expires before STA
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Weights Section -->
+        <div class="glass-card p-6 mb-6">
+            <h2 class="section-title accent-cyan">Weight Data</h2>
+            <div class="grid-dashboard grid-dashboard-3">
+                <div class="data-card">
+                    <div class="label">MZFW (Max Zero Fuel)</div>
+                    <div class="value" id="mzfw" contenteditable="true" style="cursor: text;">-</div>
+                </div>
+                <div class="data-card">
+                    <div class="label">EZFW (Est. Zero Fuel)</div>
+                    <div class="value" id="ezfw" contenteditable="true" style="cursor: text;">-</div>
+                </div>
+                <div class="data-card">
+                    <div class="label">MTOW (Max Takeoff)</div>
+                    <div class="value" id="mtow" contenteditable="true" style="cursor: text;">-</div>
+                </div>
+                <div class="data-card">
+                    <div class="label">ETOW (Est. Takeoff)</div>
+                    <div class="value" id="etow" contenteditable="true" style="cursor: text;">-</div>
+                    <div id="etowWarning" class="text-amber-400 text-sm font-semibold mt-2 hidden">
+                        ⚠️ ETOW &lt; MLW Use forward CG
+                    </div>
+                </div>
+                <div class="data-card">
+                    <div class="label">MLWT (Max Landing)</div>
+                    <div class="value" id="mlwt" contenteditable="true" style="cursor: text;">-</div>
+                </div>
+                <div class="data-card">
+                    <div class="label">ELWT (Est. Landing)</div>
+                    <div class="value" id="elwt" contenteditable="true" style="cursor: text;">-</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Fuel Section -->
+        <div class="glass-card p-6 mb-6">
+            <h2 class="section-title accent-amber">Fuel Planning</h2>
+            <div class="grid-dashboard grid-dashboard-3 mb-6">
+                <div class="data-card">
+                    <div class="label">TAXI Fuel</div>
+                    <div class="value" id="taxiFuel" contenteditable="true" style="cursor: text;">-</div>
+                </div>
+                <div class="data-card">
+                    <div class="label">TRIP Fuel</div>
+                    <div class="value" id="tripFuel" contenteditable="true" style="cursor: text;">-</div>
+                </div>
+                <div class="data-card">
+                    <div class="label">CONT MINM</div>
+                    <div class="value" id="contMinm" contenteditable="true" style="cursor: text;">-</div>
+                </div>
+                <div class="data-card">
+                    <div class="label">ALTN (Alternate)</div>
+                    <div class="value" id="altnFuel" contenteditable="true" style="cursor: text;">-</div>
+                </div>
+                <div class="data-card">
+                    <div class="label">FINL (Final Reserve)</div>
+                    <div class="value" id="finlFuel" contenteditable="true" style="cursor: text;">-</div>
+                </div>
+                <div class="data-card">
+                    <div class="label">MIN FUEL REQ</div>
+                    <div class="value accent-amber" id="minFuelReq" contenteditable="true" style="cursor: text;">-</div>
+                </div>
+                <div class="data-card" style="grid-column: span 2;">
+                    <div class="label">RAMP FUEL</div>
+                    <div class="value accent-green" id="rampFuel" contenteditable="true" style="cursor: text;">-</div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Alternates Section -->
+        <div class="glass-card p-6 mb-6">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="section-title accent-amber mb-0">Alternate Airports</h2>
+                <div class="flex gap-2">
+                    <button id="btn787" onclick="setAircraftType('B787')" class="px-4 py-2 rounded-lg font-bold transition-all bg-cyan-500 text-black">B787</button>
+                    <button id="btn777" onclick="setAircraftType('B777')" class="px-4 py-2 rounded-lg font-bold transition-all bg-gray-700 text-gray-400 hover:bg-gray-600">B777</button>
+                </div>
+            </div>
+            <div id="alternates">-</div>
+        </div>
+
+
+        <!-- Reference Card with Aircraft Selector -->
+        <div class="glass-card p-6">
+            <div class="flex justify-between items-center mb-4">
+                <div class="flex items-center gap-3">
+                    <button onclick="toggleReferenceCard()" class="text-2xl text-amber-400 hover:text-amber-300 transition-all" id="refToggleIcon" title="Collapse/Expand">
+                        ▼
+                    </button>
+                    <h2 class="section-title accent-amber" style="margin: 0;">Reference Card</h2>
+                </div>
+                <div class="flex gap-2">
+                    <button id="refBtn787" onclick="setReferenceAircraft('787')" class="px-4 py-2 rounded-lg font-semibold transition-all" style="background: rgba(251, 191, 36, 0.3); border: 1px solid rgba(251, 191, 36, 0.5); color: #FBB024;">B787</button>
+                    <button id="refBtn777" onclick="setReferenceAircraft('777')" class="px-4 py-2 rounded-lg font-semibold transition-all" style="background: rgba(107, 114, 128, 0.2); border: 1px solid rgba(107, 114, 128, 0.3); color: #9CA3AF;">B777</button>
+                </div>
+            </div>
+            
+            <div id="referenceCardContent">
+                <!-- Add Section Button -->
+                <button onclick="showAddSectionForm()" class="btn-success btn-small w-full mb-4">
+                    ➕ Add New Section
+                </button>
+                
+                <!-- B787 Reference -->
+                <div id="ref787" class="reference-content">
+                    <!-- Sections will be rendered here dynamically -->
+                </div>
+                
+                <!-- B777 Reference -->
+                <div id="ref777" class="reference-content hidden">
+                    <!-- Sections will be rendered here dynamically -->
+                </div>
+            </div>
+            
+            <!-- Add/Edit Section Modal -->
+            <div id="refSectionModal" class="hidden fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50 p-4">
+                <div class="glass-card p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+                    <h3 class="text-xl font-bold text-amber-400 mb-4" id="refModalTitle">Add New Section</h3>
+                    
+                    <div class="mb-4">
+                        <label class="label block mb-2">Section Title</label>
+                        <input type="text" id="refSectionTitle" class="w-full p-3 rounded-lg" placeholder="e.g., PREFLIGHT, AFTER START">
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label class="label block mb-2">Items (one per line)</label>
+                        <textarea id="refSectionItems" class="w-full p-3 rounded-lg" rows="8" placeholder="✓ MIN OXYGEN: 1200 PSI
+✓ MIN OIL: 12L
+etc."></textarea>
+                    </div>
+                    
+                    <div class="flex gap-3">
+                        <button onclick="saveReferenceSection()" class="btn-success">💾 Save</button>
+                        <button onclick="closeRefSectionModal()" class="btn-secondary">❌ Cancel</button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Add/Edit Alternate Airport Modal -->
+            <div id="alternateModal" class="hidden fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50 p-4">
+                <div class="glass-card p-6 max-w-md w-full">
+                    <h3 class="text-xl font-bold text-green-400 mb-4" id="alternateModalTitle">Add Alternate Airport</h3>
+                    
+                    <div class="mb-4">
+                        <label class="label block mb-2">ICAO Code</label>
+                        <input type="text" id="altIcao" class="w-full p-3 rounded-lg" placeholder="e.g., DNKN" maxlength="4" style="text-transform:uppercase;">
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label class="label block mb-2">Time (HHMM format)</label>
+                        <input type="text" id="altTime" class="w-full p-3 rounded-lg" placeholder="e.g., 0145" maxlength="4">
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label class="label block mb-2">Fuel (kg)</label>
+                        <input type="number" id="altFuel" class="w-full p-3 rounded-lg" placeholder="e.g., 3774">
+                    </div>
+                    
+                    <div class="flex gap-3">
+                        <button onclick="saveAlternate()" class="btn-success">💾 Save</button>
+                        <button onclick="closeAlternateModal()" class="btn-secondary">❌ Cancel</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PA Announcements Tab -->
+    <div id="paTab" class="tab-content hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Left: PA Templates List -->
+            <div class="lg:col-span-1">
+                <div class="glass-card p-6">
+                    <h2 class="section-title accent-purple">PA Templates</h2>
+                    <button onclick="showNewTemplateForm()" class="btn-success btn-small w-full mb-4">
+                        ➕ New Template
+                    </button>
+                    <div id="paTemplatesList"></div>
+                </div>
+            </div>
+
+            <!-- Right: PA Editor & Preview -->
+            <div class="lg:col-span-2">
+                <!-- Crew Inputs -->
+                <div class="glass-card p-6 mb-6">
+                    <h2 class="section-title accent-cyan">Crew Information</h2>
+                    <div class="grid-dashboard">
+                        <div>
+                            <label class="label block mb-3">Captain Name</label>
+                            <input type="text" id="captainName" class="w-full p-3 rounded-lg" placeholder="Enter Captain Name" oninput="updatePAPreview(); saveToLocalStorage();" style="text-transform: uppercase;">
+                        </div>
+                        <div>
+                            <label class="label block mb-3">First Officer Name</label>
+                            <input type="text" id="foName" class="w-full p-3 rounded-lg" placeholder="Enter FO Name" oninput="updatePAPreview(); saveToLocalStorage();" style="text-transform: uppercase;">
+                        </div>
+                        <div>
+                            <label class="label block mb-3">CSD Name</label>
+                            <input type="text" id="csdName" class="w-full p-3 rounded-lg" placeholder="Enter CSD Name" oninput="updatePAPreview(); saveToLocalStorage();" style="text-transform: uppercase;">
+                        </div>
+                        <div>
+                            <label class="label block mb-3">Cabin Crew</label>
+                            <input type="text" id="csName" class="w-full p-3 rounded-lg" placeholder="Enter CS Names" oninput="updatePAPreview(); saveToLocalStorage();" style="text-transform: uppercase;">
+                        </div>
+                        <div>
+                            <label class="label block mb-3">Destino (Full Name)</label>
+                            <input type="text" id="destinoName" class="w-full p-3 rounded-lg" placeholder="Enter Destination Full Name" oninput="updatePAPreview(); saveToLocalStorage();">
+                        </div>
+                    </div>
+                    
+                    <h3 class="text-lg font-semibold text-cyan-400 mt-6 mb-3">Descent PA Information</h3>
+                    <div class="grid-dashboard">
+                        <div>
+                            <label class="label block mb-3">Time to Destination</label>
+                            <input type="text" id="timeToDest" class="w-full p-3 rounded-lg" placeholder="e.g., 25 minutes" oninput="updatePAPreview(); saveToLocalStorage();">
+                        </div>
+                        <div>
+                            <label class="label block mb-3">Temperature</label>
+                            <input type="text" id="temperature" class="w-full p-3 rounded-lg" placeholder="e.g., 28°C" oninput="updatePAPreview(); saveToLocalStorage();">
+                        </div>
+                        <div>
+                            <label class="label block mb-3">Local Time</label>
+                            <input type="text" id="localTime" class="w-full p-3 rounded-lg" placeholder="e.g., 10:30 AM" oninput="updatePAPreview(); saveToLocalStorage();">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PA Editor -->
+                <div id="paEditorSection" class="glass-card p-6 mb-6 hidden">
+                    <h2 class="section-title accent-purple">PA Template Editor</h2>
+                    <div class="mb-4">
+                        <label class="label block mb-3">Template Name</label>
+                        <input type="text" id="templateName" class="w-full p-3 rounded-lg" placeholder="e.g., Welcome Boarding">
+                    </div>
+                    <div class="mb-4">
+                        <label class="label block mb-3">Template Content</label>
+                        <textarea id="templateContent" rows="12" class="w-full p-4 rounded-lg text-sm" placeholder="Write your PA template here. Use tags like {CAPTAIN}, {FO}, {FROM}, {TO}, {FLIGHTTIME}, {FL}, etc."></textarea>
+                    </div>
+                    <div class="mb-4">
+                        <label class="label block mb-3">Available Tags <span style="font-size:0.8rem; color:#6B7280;">(click to insert)</span></label>
+                        <div>
+                            <span class="tag-badge" onclick="insertTag('{CAPTAIN}')">{CAPTAIN}</span>
+                            <span class="tag-badge" onclick="insertTag('{FO}')">{FO}</span>
+                            <span class="tag-badge" onclick="insertTag('{CSD}')">{CSD}</span>
+                            <span class="tag-badge" onclick="insertTag('{CS}')">{CS}</span>
+                            <span class="tag-badge" onclick="insertTag('{FROM}')">{FROM}</span>
+                            <span class="tag-badge" onclick="insertTag('{TO}')">{TO}</span>
+                            <span class="tag-badge" onclick="insertTag('{FLIGHTTIME}')">{FLIGHTTIME}</span>
+                            <span class="tag-badge" onclick="insertTag('{FL}')">{FL}</span>
+                            <span class="tag-badge" onclick="insertTag('{FLIGHTNUMBER}')">{FLIGHTNUMBER}</span>
+                            <span class="tag-badge" onclick="insertTag('{AIRCRAFT}')">{AIRCRAFT}</span>
+                            <span class="tag-badge" onclick="insertTag('{DESTINO}')">{DESTINO}</span>
+                            <span class="tag-badge" onclick="insertTag('{TIMETODEST}')">{TIMETODEST}</span>
+                            <span class="tag-badge" onclick="insertTag('{TEMPERATURE}')">{TEMPERATURE}</span>
+                            <span class="tag-badge" onclick="insertTag('{LOCALTIME}')">{LOCALTIME}</span>
+                        </div>
+                    </div>
+                    <div class="flex gap-3">
+                        <button onclick="saveTemplate()" class="btn-success">💾 Save Template</button>
+                        <button onclick="cancelTemplateEdit()" class="btn-secondary">❌ Cancel</button>
+                    </div>
+                </div>
+
+                <!-- PA Preview -->
+                <div id="paPreviewSection" class="glass-card p-6">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="section-title accent-amber mb-0">PA Preview</h2>
+                        <button onclick="copyPAToClipboard()" class="btn-success btn-small">
+                            📋 Copy to Clipboard
+                        </button>
+                    </div>
+                    <div id="paPreview" class="data-card p-6 text-lg leading-relaxed whitespace-pre-wrap">
+                        Select a PA template to preview...
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Checklist/Remarks Tab -->
+    <div id="checklistTab" class="tab-content hidden">
+        <div class="glass-card p-6 mb-6">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="section-title accent-green">My Checklists</h2>
+                <div class="flex gap-2">
+                    <button onclick="showPredefinedTemplates()" class="btn-secondary btn-small">
+                        📋 Templates
+                    </button>
+                    <button onclick="showNewChecklistForm()" class="btn-success btn-small">
+                        ➕ New Checklist
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Pre-defined Templates Modal -->
+            <div id="templatesModal" class="hidden mb-6">
+                <div class="glass-card p-6">
+                    <h3 class="text-lg font-semibold text-green-400 mb-4">Pre-defined Checklist Templates</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                        <div class="data-card cursor-pointer" onclick="loadTemplate('preflight')">
+                            <h4 class="font-semibold text-cyan-400 mb-2">✈️ Pre-Flight Checklist</h4>
+                            <p class="text-sm text-gray-400">Essential pre-flight checks</p>
+                        </div>
+                        <div class="data-card cursor-pointer" onclick="loadTemplate('approach')">
+                            <h4 class="font-semibold text-cyan-400 mb-2">🛬 Approach Briefing</h4>
+                            <p class="text-sm text-gray-400">Approach briefing items</p>
+                        </div>
+                        <div class="data-card cursor-pointer" onclick="loadTemplate('departure')">
+                            <h4 class="font-semibold text-cyan-400 mb-2">🛫 Departure Briefing</h4>
+                            <p class="text-sm text-gray-400">Departure briefing items</p>
+                        </div>
+                        <div class="data-card cursor-pointer" onclick="loadTemplate('postflight')">
+                            <h4 class="font-semibold text-cyan-400 mb-2">🎯 Post-Flight</h4>
+                            <p class="text-sm text-gray-400">Post-flight procedures</p>
+                        </div>
+                    </div>
+                    
+                    <!-- Custom Templates Section -->
+                    <div id="customTemplatesSection" class="mt-6">
+                        <h3 class="text-lg font-semibold text-purple-400 mb-4">💾 My Custom Templates</h3>
+                        <div id="customTemplatesList" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4"></div>
+                    </div>
+                    
+                    <button onclick="closeTemplatesModal()" class="btn-secondary">❌ Close</button>
+                </div>
+            </div>
+            
+            <!-- New Checklist Form (Hidden by default) -->
+            <div id="newChecklistForm" class="hidden mb-6">
+                <div class="glass-card p-6">
+                    <h3 class="text-lg font-semibold text-green-400 mb-4">Create New Checklist</h3>
+                    <div class="mb-4">
+                        <label class="label block mb-2">Checklist Name/Subject</label>
+                        <input type="text" id="checklistName" class="w-full p-3 rounded-lg" placeholder="e.g., Pre-Departure, Approach Briefing, etc.">
+                    </div>
+                    <div class="mb-4">
+                        <label class="label block mb-2">Steps (one per line)</label>
+                        <textarea id="checklistSteps" class="w-full p-3 rounded-lg" rows="8" placeholder="Enter each step on a new line:
+Check ATIS
+Review MEL
+Briefing complete
+etc."></textarea>
+                    </div>
+                    <div class="flex items-center gap-3 mb-4">
+                        <input type="checkbox" id="saveAsTemplate" class="w-5 h-5 cursor-pointer">
+                        <label for="saveAsTemplate" class="text-purple-400 cursor-pointer">💾 Save as Template (reusable)</label>
+                    </div>
+                    <div class="flex gap-3">
+                        <button onclick="saveChecklist()" class="btn-success">💾 Save Checklist</button>
+                        <button onclick="cancelChecklistForm()" class="btn-secondary">❌ Cancel</button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Checklists List -->
+            <div id="checklistsList" class="space-y-4">
+                <!-- Checklists will be dynamically inserted here -->
+            </div>
+            
+            <!-- Empty State -->
+            <div id="checklistsEmptyState" class="text-center py-12 text-gray-400">
+                <div class="text-6xl mb-4">✅</div>
+                <p class="text-lg">No checklists yet. Create your first one!</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- NOTES Tab -->
+    <div id="notesTab" class="tab-content hidden">
+        <div class="glass-card p-6 mb-6">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="section-title accent-amber">📝 Flight Notes</h2>
+                <button onclick="showNewNoteForm()" class="btn-primary">
+                    ➕ NEW NOTE
+                </button>
+            </div>
+            
+            <!-- Search and Filter -->
+            <div class="mb-6">
+                <div class="relative">
+                    <input type="text" id="noteSearch" onkeyup="searchNotes()" class="w-full p-3 pl-10 rounded-lg" placeholder="🔍 Search notes...">
+                    <span class="absolute left-3 top-3.5 text-gray-400">🔍</span>
+                </div>
+                <div class="flex gap-2 mt-3 flex-wrap">
+                    <button onclick="filterNotesByCategory('all')" class="filter-btn active" data-category="all">📝 All</button>
+                    <button onclick="filterNotesByCategory('BRIEFING')" class="filter-btn" data-category="BRIEFING">📋 Briefing</button>
+                    <button onclick="filterNotesByCategory('WEATHER')" class="filter-btn" data-category="WEATHER">🌤️ Weather</button>
+                    <button onclick="filterNotesByCategory('FUEL')" class="filter-btn" data-category="FUEL">⛽ Fuel</button>
+                    <button onclick="filterNotesByCategory('PERFORMANCE')" class="filter-btn" data-category="PERFORMANCE">📊 Performance</button>
+                    <button onclick="filterNotesByCategory('ATC')" class="filter-btn" data-category="ATC">📡 ATC</button>
+                    <button onclick="filterNotesByCategory('NOTAM')" class="filter-btn" data-category="NOTAM">📄 NOTAM</button>
+                    <button onclick="filterNotesByCategory('OTHER')" class="filter-btn" data-category="OTHER">📝 Other</button>
+                </div>
+            </div>
+            
+            <!-- New Note Form (Hidden by default) -->
+            <div id="newNoteForm" class="hidden mb-6">
+                <div class="glass-card p-6 border-2 border-amber-500">
+                    <h3 class="text-lg font-semibold text-amber-400 mb-4">Create New Note</h3>
+                    <input type="hidden" id="editNoteId" value="">
+                    <div class="mb-4">
+                        <label class="label block mb-2">Title (optional)</label>
+                        <input type="text" id="noteTitle" class="w-full p-3 rounded-lg" placeholder="e.g., SID Change, Fuel Note, etc.">
+                    </div>
+                    <div class="mb-4">
+                        <label class="label block mb-2">Category</label>
+                        <select id="noteCategory" class="w-full p-3 rounded-lg">
+                            <option value="BRIEFING">📋 Briefing</option>
+                            <option value="WEATHER">🌤️ Weather</option>
+                            <option value="FUEL">⛽ Fuel</option>
+                            <option value="PERFORMANCE">📊 Performance</option>
+                            <option value="ATC">📡 ATC</option>
+                            <option value="NOTAM">📄 NOTAM</option>
+                            <option value="OTHER">📝 Other</option>
+                        </select>
+                    </div>
+                    <div class="mb-4">
+                        <label class="label block mb-2">Priority</label>
+                        <select id="notePriority" class="w-full p-3 rounded-lg">
+                            <option value="normal">Normal</option>
+                            <option value="important">Important</option>
+                            <option value="urgent">Urgent</option>
+                        </select>
+                    </div>
+                    <div class="mb-4">
+                        <label class="label block mb-2">Content</label>
+                        <textarea id="noteContent" class="w-full p-3 rounded-lg" rows="6" placeholder="Enter your note here..."></textarea>
+                    </div>
+                    <div class="flex gap-3">
+                        <button onclick="saveNote()" class="btn-success">💾 Save Note</button>
+                        <button onclick="cancelNoteForm()" class="btn-secondary">❌ Cancel</button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Pinned Notes Section -->
+            <div id="pinnedNotesSection" class="mb-6 hidden">
+                <h3 class="text-lg font-semibold text-yellow-400 mb-3">📌 Pinned Notes</h3>
+                <div id="pinnedNotesList" class="space-y-3"></div>
+            </div>
+            
+            <!-- Notes List -->
+            <div id="notesListSection">
+                <h3 class="text-lg font-semibold text-gray-300 mb-3">📝 Recent Notes</h3>
+                <div id="notesList" class="space-y-3">
+                    <!-- Notes will be dynamically inserted here -->
+                </div>
+            </div>
+            
+            <!-- Empty State -->
+            <div id="notesEmptyState" class="text-center py-12 text-gray-400">
+                <div class="text-6xl mb-4">📝</div>
+                <p class="text-lg">No notes yet. Create your first one!</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- TIMES/REST Tab -->
+    <div id="timesTab" class="tab-content hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            
+            <!-- Flight Times Calculator -->
+            <div class="glass-card p-6">
+                <h2 class="text-2xl font-bold mb-6 accent-cyan flex items-center gap-3">
+                    ✈️ Flight Times Calculator
+                </h2>
+                
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-400 mb-2">OUT TIME (Pushback)</label>
+                        <input type="time" id="outTime" class="w-full p-3 rounded-lg" onchange="calculateFlightTimes()">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-400 mb-2">OFF TIME (Wheels Up)</label>
+                        <input type="time" id="offTime" class="w-full p-3 rounded-lg" onchange="calculateFlightTimes()">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-400 mb-2">ON TIME (Touchdown)</label>
+                        <input type="time" id="onTime" class="w-full p-3 rounded-lg" onchange="calculateFlightTimes()">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-400 mb-2">IN TIME (Gate Arrival)</label>
+                        <input type="time" id="inTime" class="w-full p-3 rounded-lg" onchange="calculateFlightTimes()">
+                    </div>
+                    
+                    <div class="border-t border-gray-700 pt-4 mt-6">
+                        <div class="data-card mb-4">
+                            <div class="text-sm text-gray-400 mb-1">FLIGHT TIME</div>
+                            <div class="text-3xl font-bold accent-green" id="flightTimeResult">--:--</div>
+                            <div class="text-xs text-gray-500 mt-1">(OFF to ON)</div>
+                        </div>
+                        
+                        <div class="data-card">
+                            <div class="text-sm text-gray-400 mb-1">BLOCK TIME</div>
+                            <div class="text-3xl font-bold accent-amber" id="blockTimeResult">--:--</div>
+                            <div class="text-xs text-gray-500 mt-1">(OUT to IN)</div>
+                        </div>
+                    </div>
+                    
+                    <button onclick="clearFlightTimes()" class="w-full py-3 bg-red-600 hover:bg-red-700 rounded-lg font-semibold transition">
+                        🔄 CLEAR
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Rest Period Calculator -->
+            <div class="glass-card p-6">
+                <h2 class="text-2xl font-bold mb-6 accent-purple flex items-center gap-3">
+                    🛏️ Rest Period Calculator
+                </h2>
+                
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-400 mb-2">Number of Rests</label>
+                        <div class="flex gap-4">
+                            <button id="rest2Btn" onclick="setRestCount(2)" class="flex-1 py-3 rounded-lg font-semibold transition bg-purple-600 border-2 border-purple-500">
+                                2 RESTS
+                            </button>
+                            <button id="rest3Btn" onclick="setRestCount(3)" class="flex-1 py-3 rounded-lg font-semibold transition bg-gray-700 border-2 border-gray-600">
+                                3 RESTS
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-400 mb-2">Rest Start Time</label>
+                        <input type="time" id="restStart" class="w-full p-3 rounded-lg" onchange="calculateRestPeriods()">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-400 mb-2">Rest End Time</label>
+                        <input type="time" id="restEnd" class="w-full p-3 rounded-lg" onchange="calculateRestPeriods()">
+                    </div>
+                    
+                    <div class="border-t border-gray-700 pt-4 mt-6">
+                        <div class="mb-4">
+                            <div class="text-sm text-gray-400 mb-2">Total Rest Duration</div>
+                            <div class="text-2xl font-bold accent-cyan" id="totalRestDuration">--:--</div>
+                        </div>
+                        
+                        <div id="restPeriodsResult" class="space-y-3">
+                            <!-- Rest periods will be displayed here -->
+                        </div>
+                    </div>
+                    
+                    <button onclick="clearRestPeriods()" class="w-full py-3 bg-red-600 hover:bg-red-700 rounded-lg font-semibold transition">
+                        🔄 CLEAR
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Duty Time Calculator -->
+            <div class="glass-card p-6">
+                <h2 class="text-2xl font-bold mb-6 accent-amber flex items-center gap-3">
+                    ⏰ Duty Time Calculator
+                </h2>
+                
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-400 mb-2">Report Time</label>
+                        <input type="time" id="reportTime" class="w-full p-3 rounded-lg" onchange="calculateDutyTime()">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-400 mb-2">Off Duty Time</label>
+                        <input type="time" id="offDutyTime" class="w-full p-3 rounded-lg" onchange="calculateDutyTime()">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-400 mb-2">Max FDP (hours)</label>
+                        <input type="number" id="maxFDP" class="w-full p-3 rounded-lg" value="13" min="1" max="24" onchange="calculateDutyTime()">
+                    </div>
+                    
+                    <div class="border-t border-gray-700 pt-4 mt-6">
+                        <div class="data-card mb-4">
+                            <div class="text-sm text-gray-400 mb-1">DUTY TIME</div>
+                            <div class="text-3xl font-bold accent-cyan" id="dutyTimeResult">--:--</div>
+                            <div class="text-xs text-gray-500 mt-1">(Report to Off Duty)</div>
+                        </div>
+                        
+                        <div class="data-card mb-4">
+                            <div class="text-sm text-gray-400 mb-1">TIME REMAINING</div>
+                            <div class="text-3xl font-bold accent-green" id="timeRemainingResult">--:--</div>
+                            <div class="text-xs text-gray-500 mt-1">(Until Max FDP)</div>
+                        </div>
+                        
+                        <div class="data-card">
+                            <div class="text-sm text-gray-400 mb-1">MIN REST REQUIRED</div>
+                            <div class="text-3xl font-bold accent-purple" id="minRestResult">--:--</div>
+                            <div class="text-xs text-gray-500 mt-1">(After this duty)</div>
+                        </div>
+                        
+                        <div id="fdpWarning" class="hidden mt-4 p-3 bg-red-900/30 border border-red-500 rounded-lg">
+                            <div class="text-red-500 font-semibold text-sm flex items-center gap-2">
+                                ⚠️ <span>FDP limit exceeded!</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <button onclick="clearDutyTime()" class="w-full py-3 bg-red-600 hover:bg-red-700 rounded-lg font-semibold transition">
+                        🔄 CLEAR
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Time Zone Converter -->
+            <div class="glass-card p-6">
+                <h2 class="text-2xl font-bold mb-6 accent-green flex items-center gap-3">
+                    🌍 Time Zone Converter
+                </h2>
+                
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-400 mb-2">Reference Time</label>
+                        <input type="time" id="referenceTime" class="w-full p-3 rounded-lg" onchange="convertTimeZones()">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-400 mb-2">Departure Airport (ICAO)</label>
+                        <input type="text" id="depAirport" class="w-full p-3 rounded-lg uppercase" placeholder="e.g., OTHH" maxlength="4" oninput="this.value = this.value.toUpperCase(); convertTimeZones();">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-400 mb-2">Arrival Airport (ICAO)</label>
+                        <input type="text" id="arrAirport" class="w-full p-3 rounded-lg uppercase" placeholder="e.g., EGLL" maxlength="4" oninput="this.value = this.value.toUpperCase(); convertTimeZones();">
+                    </div>
+                    
+                    <div class="border-t border-gray-700 pt-4 mt-6">
+                        <div class="data-card mb-4">
+                            <div class="text-sm text-gray-400 mb-1">UTC (ZULU)</div>
+                            <div class="text-3xl font-bold accent-cyan" id="utcTime">--:--</div>
+                        </div>
+                        
+                        <div class="data-card mb-4">
+                            <div class="text-sm text-gray-400 mb-1">DEPARTURE LOCAL</div>
+                            <div class="text-2xl font-bold accent-amber" id="depLocalTime">--:--</div>
+                            <div class="text-xs text-gray-500 mt-1" id="depTimezone">-</div>
+                        </div>
+                        
+                        <div class="data-card">
+                            <div class="text-sm text-gray-400 mb-1">ARRIVAL LOCAL</div>
+                            <div class="text-2xl font-bold accent-green" id="arrLocalTime">--:--</div>
+                            <div class="text-xs text-gray-500 mt-1" id="arrTimezone">-</div>
+                            <button onclick="transferToPA()" class="mt-3 w-full py-2 bg-green-600 hover:bg-green-700 rounded-lg text-sm font-semibold transition">
+                                ➡️ Transfer to PA
+                            </button>
+                        </div>
+                        
+                        <div class="data-card mt-4">
+                            <div class="text-sm text-gray-400 mb-1">TIME DIFFERENCE</div>
+                            <div class="text-xl font-bold accent-purple" id="timeDiff">-</div>
+                        </div>
+                    </div>
+                    
+                    <button onclick="clearTimeZones()" class="w-full py-3 bg-red-600 hover:bg-red-700 rounded-lg font-semibold transition">
+                        🔄 CLEAR
+                    </button>
+                </div>
+            </div>
+            
+        </div>
+    </div>
+</div>
+
+<script>
+    // =========================================================================
+    // SERVICE WORKER
+    // =========================================================================
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('data:text/javascript;base64,c2VsZi5hZGRFdmVudExpc3RlbmVyKCdpbnN0YWxsJywgZnVuY3Rpb24oZSkge2Uud2FpdFVudGlsKHNlbGYuc2tpcFdhaXRpbmcoKSk7fSk7c2VsZi5hZGRFdmVudExpc3RlbmVyKCdmZXRjaCcsIGZ1bmN0aW9uKGUpIHtlLnJlc3BvbmRXaXRoKGZldGNoKGUucmVxdWVzdCkuY2F0Y2goZnVuY3Rpb24oKSB7cmV0dXJuIG5ldyBSZXNwb25zZSgnT2ZmbGluZScpO30pKTt9KTs=')
+            .catch(() => console.log('Service worker registration failed'));
+    }
+
+    // =========================================================================
+    // GLOBAL STATE
+    // =========================================================================
+    let flightPlanData = {};
+    let paTemplates = [];
+    let selectedTemplateId = null;
+    let editingTemplateId = null;
+    let saveToastTimeout = null;
+    let isResetting = false; // Flag to prevent auto-save during reset
+
+    // =========================================================================
+    // THEME TOGGLE
+    // =========================================================================
+    function toggleTheme() {
+        const html = document.documentElement;
+        const currentTheme = html.getAttribute('data-theme');
+        const newTheme = currentTheme === 'light' ? 'dark' : 'light';
+        
+        html.setAttribute('data-theme', newTheme);
+        localStorage.setItem('theme', newTheme);
+        
+        // Update button icon
+        const themeToggle = document.getElementById('themeToggle');
+        if (themeToggle) {
+            themeToggle.textContent = newTheme === 'light' ? '☀️' : '🌙';
+        }
+    }
+    
+    // Load saved theme on page load
+    function loadTheme() {
+        const savedTheme = localStorage.getItem('theme') || 'dark';
+        const html = document.documentElement;
+        
+        if (savedTheme === 'light') {
+            html.setAttribute('data-theme', 'light');
+        }
+        
+        // Update button icon
+        const themeToggle = document.getElementById('themeToggle');
+        if (themeToggle) {
+            themeToggle.textContent = savedTheme === 'light' ? '☀️' : '🌙';
+        }
+    }
+
+    // =========================================================================
+    // BACKUP & RESTORE
+    // =========================================================================
+    async function exportBackup() {
+        try {
+            // Collect all data from localStorage
+            const backupData = {
+                version: '1.0',
+                timestamp: new Date().toISOString(),
+                data: {
+                    flightPlanData: localStorage.getItem('flightPlanData'),
+                    paTemplates: localStorage.getItem('paTemplates'),
+                    referenceCards: localStorage.getItem('referenceCards'),
+                    notes: localStorage.getItem('notes'),
+                    theme: localStorage.getItem('theme'),
+                    aircraftType: localStorage.getItem('aircraftType'),
+                    referenceCollapsed: localStorage.getItem('referenceCollapsed')
+                }
+            };
+            
+            // Create JSON string
+            const jsonString = JSON.stringify(backupData, null, 2);
+            
+            // Generate filename with timestamp
+            const date = new Date();
+            const dateStr = date.toISOString().split('T')[0]; // YYYY-MM-DD
+            const timeStr = date.toTimeString().split(' ')[0].replace(/:/g, '-'); // HH-MM-SS
+            const filename = `cockpit-tools-backup-${dateStr}_${timeStr}.json`;
+            
+            // Check if File System Access API is supported
+            if ('showSaveFilePicker' in window) {
+                try {
+                    // Use File System Access API to let user choose location
+                    const handle = await window.showSaveFilePicker({
+                        suggestedName: filename,
+                        types: [{
+                            description: 'JSON Backup File',
+                            accept: { 'application/json': ['.json'] }
+                        }]
+                    });
+                    
+                    const writable = await handle.createWritable();
+                    await writable.write(jsonString);
+                    await writable.close();
+                    
+                    alert('✅ Backup exportado com sucesso!\n\nArquivo: ' + filename);
+                } catch (err) {
+                    // User cancelled or error occurred
+                    if (err.name !== 'AbortError') {
+                        throw err;
+                    }
+                }
+            } else {
+                // Fallback to traditional download for unsupported browsers
+                const blob = new Blob([jsonString], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                
+                alert('✅ Backup exportado com sucesso!\n\nArquivo: ' + filename);
+            }
+            
+        } catch (error) {
+            console.error('Error exporting backup:', error);
+            alert('❌ Erro ao exportar backup. Verifique o console para mais detalhes.');
+        }
+    }
+    
+    function importBackup(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        
+        // Confirm before importing
+        if (!confirm('⚠️ Importar backup irá substituir TODOS os dados atuais.\n\nTem certeza que deseja continuar?')) {
+            event.target.value = ''; // Reset file input
+            return;
+        }
+        
+        const reader = new FileReader();
+        
+        reader.onload = function(e) {
+            try {
+                const backupData = JSON.parse(e.target.result);
+                
+                // Validate backup structure
+                if (!backupData.version || !backupData.data) {
+                    throw new Error('Invalid backup file format');
+                }
+                
+                // Restore all data to localStorage
+                const data = backupData.data;
+                
+                if (data.flightPlanData) localStorage.setItem('flightPlanData', data.flightPlanData);
+                if (data.paTemplates) localStorage.setItem('paTemplates', data.paTemplates);
+                if (data.referenceCards) localStorage.setItem('referenceCards', data.referenceCards);
+                if (data.notes) localStorage.setItem('notes', data.notes);
+                if (data.theme) localStorage.setItem('theme', data.theme);
+                if (data.aircraftType) localStorage.setItem('aircraftType', data.aircraftType);
+                if (data.referenceCollapsed) localStorage.setItem('referenceCollapsed', data.referenceCollapsed);
+                
+                // Show success message and reload
+                alert('✅ Backup restaurado com sucesso!\n\nA página será recarregada para aplicar as alterações.');
+                location.reload();
+                
+            } catch (error) {
+                console.error('Error importing backup:', error);
+                alert('❌ Erro ao importar backup. Verifique se o arquivo é válido.');
+            }
+        };
+        
+        reader.onerror = function() {
+            alert('❌ Erro ao ler o arquivo de backup.');
+        };
+        
+        reader.readAsText(file);
+        
+        // Reset file input for next use
+        event.target.value = '';
+    }
+
+    // =========================================================================
+    // PDF.js WORKER - robust configuration with error handling
+    // =========================================================================
+    (function initPDFjs() {
+        try {
+            if (typeof pdfjsLib !== 'undefined') {
+                pdfjsLib.GlobalWorkerOptions.workerSrc = 
+                    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+                console.log('[PDF.js] Worker configured successfully.');
+            } else {
+                console.warn('[PDF.js] Library not loaded. PDF upload will be unavailable.');
+            }
+        } catch (e) {
+            console.error('[PDF.js] Worker init error:', e);
+        }
+    })();
+
+    // =========================================================================
+    // SAVE TOAST (visual feedback for auto-save)
+    // =========================================================================
+    function showSaveToast() {
+        const toast = document.getElementById('saveToast');
+        toast.classList.add('show');
+        if (saveToastTimeout) clearTimeout(saveToastTimeout);
+        saveToastTimeout = setTimeout(() => toast.classList.remove('show'), 1500);
+    }
+
+    // =========================================================================
+    // PDF UPLOAD HANDLER - with robust error handling
+    // =========================================================================
+    async function handlePDFUpload(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        if (typeof pdfjsLib === 'undefined') {
+            alert('PDF.js library failed to load. Please reload the page or paste OFP text manually.');
+            return;
+        }
+        
+        const ocrStatus = document.getElementById('ocrStatus');
+        const loadButton = document.getElementById('loadButton');
+        const ocrMessage = document.getElementById('ocrMessage');
+        const progressFill = document.getElementById('progressFill');
+
+        ocrStatus.classList.remove('hidden');
+        loadButton.disabled = true;
+        ocrMessage.textContent = 'Extraindo texto do PDF...';
+        progressFill.style.width = '30%';
+        
+        try {
+            const arrayBuffer = await file.arrayBuffer();
+            progressFill.style.width = '50%';
+            
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            let fullText = '';
+            
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const textContent = await page.getTextContent();
+                // Reconstruct text preserving spatial layout
+                const pageText = textContent.items.map(item => item.str).join(' ');
+                fullText += pageText + '\n';
+                progressFill.style.width = (50 + (i / pdf.numPages) * 45) + '%';
+            }
+            
+            document.getElementById('rawInput').value = fullText;
+            ocrMessage.textContent = '✅ PDF extraído com sucesso! (' + pdf.numPages + ' páginas)';
+            progressFill.style.width = '100%';
+            
+            setTimeout(() => {
+                ocrStatus.classList.add('hidden');
+                loadButton.disabled = false;
+                progressFill.style.width = '0%';
+            }, 2000);
+            
+        } catch (error) {
+            console.error('[PDF] Error:', error);
+            ocrMessage.textContent = '❌ Erro ao processar PDF: ' + (error.message || 'Formato inválido');
+            loadButton.disabled = false;
+            setTimeout(() => {
+                ocrStatus.classList.add('hidden');
+                progressFill.style.width = '0%';
+            }, 4000);
+        }
+    }
+
+    // =========================================================================
+    // OCR IMAGE UPLOAD HANDLER
+    // =========================================================================
+    async function handleImageUpload(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        if (typeof Tesseract === 'undefined') {
+            alert('Tesseract.js library failed to load. Please reload the page or paste OFP text manually.');
+            return;
+        }
+        
+        // Show preview
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const preview = document.getElementById('imagePreview');
+            preview.src = e.target.result;
+            preview.classList.remove('hidden');
+        };
+        reader.readAsDataURL(file);
+        
+        document.getElementById('ocrStatus').classList.remove('hidden');
+        document.getElementById('loadButton').disabled = true;
+        
+        try {
+            const result = await Tesseract.recognize(file, 'eng', {
+                logger: m => {
+                    if (m.status === 'recognizing text') {
+                        const progress = Math.round(m.progress * 100);
+                        document.getElementById('progressFill').style.width = progress + '%';
+                        document.getElementById('ocrMessage').textContent = 'Processing: ' + progress + '%';
+                    }
+                }
+            });
+            
+            document.getElementById('rawInput').value = result.data.text;
+            document.getElementById('ocrMessage').textContent = '✅ Text extracted successfully!';
+            document.getElementById('progressFill').style.width = '100%';
+            
+            setTimeout(() => {
+                document.getElementById('ocrStatus').classList.add('hidden');
+                document.getElementById('loadButton').disabled = false;
+            }, 2000);
+            
+        } catch (error) {
+            console.error('[OCR] Error:', error);
+            document.getElementById('ocrMessage').textContent = '❌ Error processing image: ' + (error.message || 'Unknown error');
+            document.getElementById('loadButton').disabled = false;
+        }
+    }
+
+    // =========================================================================
+    // TAB SWITCHING
+    // =========================================================================
+    function switchTab(tabName) {
+        const tabs = document.querySelectorAll('.nav-tab');
+        tabs.forEach(tab => tab.classList.remove('active'));
+        event.target.classList.add('active');
+
+        document.getElementById('flightplanTab').classList.add('hidden');
+        document.getElementById('paTab').classList.add('hidden');
+        document.getElementById('checklistTab').classList.add('hidden');
+        document.getElementById('notesTab').classList.add('hidden');
+        document.getElementById('timesTab').classList.add('hidden');
+
+        if (tabName === 'flightplan') {
+            document.getElementById('flightplanTab').classList.remove('hidden');
+        } else if (tabName === 'pa') {
+            document.getElementById('paTab').classList.remove('hidden');
+            loadPATemplates();
+            renderPATemplatesList();
+        } else if (tabName === 'checklist') {
+            document.getElementById('checklistTab').classList.remove('hidden');
+            renderChecklists();
+        } else if (tabName === 'notes') {
+            document.getElementById('notesTab').classList.remove('hidden');
+            renderNotes();
+        } else if (tabName === 'times') {
+            document.getElementById('timesTab').classList.remove('hidden');
+        }
+    }
+
+    // =========================================================================
+    // DAILY CHECK CALCULATION
+    // =========================================================================
+    function calculateDailyCheck(sta) {
+        if (!sta || sta === '-') return '-';
+        
+        // Parse STA format: DD/HHMM or DDHHMM
+        let day, hour, minute;
+        
+        if (sta.includes('/')) {
+            const parts = sta.split('/');
+            day = parseInt(parts[0]);
+            const time = parts[1];
+            hour = parseInt(time.substring(0, 2));
+            minute = parseInt(time.substring(2, 4));
+        } else {
+            day = parseInt(sta.substring(0, 2));
+            hour = parseInt(sta.substring(2, 4));
+            minute = parseInt(sta.substring(4, 6));
+        }
+        
+        // Calculate 48 hours before STA
+        let dcDay = day - 2; // 48 hours = 2 days
+        let dcHour = hour;
+        let dcMinute = minute;
+        
+        // Handle day underflow (if day becomes 0 or negative)
+        if (dcDay <= 0) {
+            dcDay += 31; // Assume previous month (simplified)
+        }
+        
+        // Format: DD/HHMM
+        return `${String(dcDay).padStart(2, '0')}/${String(dcHour).padStart(2, '0')}${String(dcMinute).padStart(2, '0')}`;
+    }
+
+    // =========================================================================
+    // FLIGHT PLAN PARSER - completely rewritten for accuracy
+    // =========================================================================
+    function parseFlightPlan(rawText) {
+        const data = {};
+        
+        // Normalize whitespace for more reliable matching
+        const text = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+        
+        // --- CALLSIGN & FLIGHT NUMBER ---
+        // Format: "QTR1433/QR1433" or "QTR 1433/QR 1433"
+        const flightMatch = text.match(/\b(QTR\s*\d+)\s*\/\s*(QR\s*\d+)\b/);
+        if (flightMatch) {
+            data.callsign = flightMatch[1].replace(/\s/g, '');
+            data.flightNumber = flightMatch[2].replace(/\s/g, '');
+            data.callsignFlight = data.callsign + ' / ' + data.flightNumber;
+        } else {
+            data.callsign = '-';
+            data.flightNumber = '-';
+            data.callsignFlight = '-';
+        }
+        
+        // --- AIRCRAFT TYPE & REGISTRATION ---
+        // Format: "B788 A7BCL" (aircraft type followed by registration starting with A7)
+        // Also handles B787, B789, B77W etc.
+        const acRegMatch = text.match(/\b(B\d{2,3}[A-Z0-9]?)\s+(A7[A-Z]{2,3})\b/);
+        if (acRegMatch) {
+            data.aircraftType = acRegMatch[1];
+            data.registration = acRegMatch[2];
+            data.typeReg = data.aircraftType + ' / ' + data.registration;
+        } else {
+            // Fallback: try to find aircraft type alone
+            const acMatch = text.match(/\b(B7[0-9]{2})\b/);
+            data.aircraftType = acMatch ? acMatch[1] : '-';
+            // Fallback: try Reg: format
+            const regMatch = text.match(/Reg:\s*([A-Z0-9-]+)/);
+            data.registration = regMatch ? regMatch[1] : '-';
+            data.typeReg = data.aircraftType + ' / ' + data.registration;
+        }
+        
+        // --- DEPARTURE & ARRIVAL AIRPORTS ---
+        // Format: "OTHH/DNAA" (4-letter ICAO codes separated by /)
+        // Must appear after the callsign/flight number pattern
+        const routeMatch = text.match(/\b([A-Z]{4})\/([A-Z]{4})\b/);
+        if (routeMatch) {
+            data.departure = routeMatch[1];
+            data.arrival = routeMatch[2];
+        } else {
+            data.departure = '-';
+            data.arrival = '-';
+        }
+        
+        // --- STD / STA ---
+        const stdMatch = text.match(/STD\s+(\d{2}\/?\d{4})/);
+        data.std = stdMatch ? stdMatch[1] : '-';
+        
+        const staMatch = text.match(/STA\s+(\d{2}\/?\d{4})/);
+        data.sta = staMatch ? staMatch[1] : '-';
+        
+        // Calculate Daily Check (STA - 48 hours)
+        data.dailyCheck = calculateDailyCheck(data.sta);
+        
+        // --- FLIGHT LEVEL ---
+        const flMatch = text.match(/\bFL\s*(\d{3})\b/);
+        data.flightLevel = flMatch ? 'FL' + flMatch[1] : '-';
+        
+        // --- OFP NUMBER ---
+        const ofpMatch = text.match(/OFP\s*:?\s*([0-9\/: ]+)/);
+        data.ofpNumber = ofpMatch ? ofpMatch[1].trim() : '-';
+        
+        // --- WEIGHTS ---
+        // MZFW: "MZFW 161025" or "MZFW  161025"
+        const mzfwMatch = text.match(/\bMZFW\s+(\d{4,6})\b/);
+        data.mzfw = mzfwMatch ? parseInt(mzfwMatch[1]).toLocaleString() : '-';
+        
+        // EZFW: appears on the weight table line "MZFW 161025 EZFW 153000"
+        // IMPORTANT: EZFW also appears in TANKERING REMARKS like "EZFW 137500KG"
+        // We must match the weight table version (after MZFW), not the remarks.
+        // Strategy: 1) Try MZFW...EZFW pattern first (most reliable)
+        //           2) Fallback: last EZFW match in text
+        //           3) Fallback: ZERO FUEL WT PLAN format
+        const ezfwPrimary = text.match(/\bMZFW\s+\d{4,6}\s+EZFW\s+(\d{4,6})\b/);
+        if (ezfwPrimary) {
+            data.ezfw = parseInt(ezfwPrimary[1]).toLocaleString();
+        } else {
+            // Fallback: find ALL EZFW matches, take the LAST one (weight table comes after remarks)
+            const allEzfw = [...text.matchAll(/\bEZFW\s+(\d{4,6})\b/g)];
+            if (allEzfw.length > 0) {
+                data.ezfw = parseInt(allEzfw[allEzfw.length - 1][1]).toLocaleString();
+            } else {
+                // Fallback: ZERO FUEL WT PLAN format
+                const ezfwAlt = text.match(/ZERO\s+FUEL\s+WT[^\d]*PLAN\s+(\d+)/);
+                data.ezfw = ezfwAlt ? parseInt(ezfwAlt[1]).toLocaleString() : '-';
+            }
+        }
+        
+        const mtowMatch = text.match(/\bMTOW\s+(\d{4,6})\b/);
+        data.mtow = mtowMatch ? parseInt(mtowMatch[1]).toLocaleString() : '-';
+        
+        const etowMatch = text.match(/\bETOW\s+(\d{4,6})\b/);
+        data.etow = etowMatch ? parseInt(etowMatch[1]).toLocaleString() : '-';
+        
+        const mlwtMatch = text.match(/\bMLWT\s+(\d{4,6})\b/);
+        data.mlwt = mlwtMatch ? parseInt(mlwtMatch[1]).toLocaleString() : '-';
+        
+        const elwtMatch = text.match(/\bELWT\s+(\d{4,6})\b/);
+        data.elwt = elwtMatch ? parseInt(elwtMatch[1]).toLocaleString() : '-';
+        
+        // --- FUEL ITEMS ---
+        // Each fuel line has format: "LABEL    WEIGHT    TIME"
+        // e.g. "TAXI                 289    0012"
+        //      "TRIP               36321    0649"
+        //      "CONT MINM            917    0010"
+        //      "ALTN      DNKN      3774    0049"
+        //      "FINL                1864    0030"
+        //      "RAMP FUEL          48230    0930"
+        
+        // TAXI - "TAXI" followed by weight and time
+        const taxiMatch = text.match(/\bTAXI\s+(\d{2,6})\s+\d{4}\b/);
+        data.taxiFuel = taxiMatch ? parseInt(taxiMatch[1]).toLocaleString() : '-';
+        
+        // TRIP fuel & Flight Time - from the fuel table line "TRIP  36321  0649"
+        // Must match the fuel table version (5-digit weight), NOT the "BLK/TRIP" summary line
+        const tripFuelMatch = text.match(/\bTRIP\s+(\d{4,6})\s+(\d{4})\b/);
+        if (tripFuelMatch) {
+            const tripWeight = parseInt(tripFuelMatch[1]);
+            // Only accept if it looks like a weight (>= 1000 kg), not a time
+            if (tripWeight >= 1000) {
+                data.tripFuel = tripWeight.toLocaleString();
+                data.flightTime = tripFuelMatch[2];
+            } else {
+                data.tripFuel = '-';
+                data.flightTime = '-';
+            }
+        } else {
+            data.tripFuel = '-';
+            data.flightTime = '-';
+        }
+        
+        // CONT MINM - "CONT MINM  917  0010" or "CONT 3P/C DNKN  917  0010"
+        // Key: match CONT, skip any non-digit chars, then grab the weight before the 4-digit time
+        const contMatch = text.match(/\bCONT\b[^\n]*?(\d{3,6})\s+\d{4}\b/);
+        data.contMinm = contMatch ? parseInt(contMatch[1]).toLocaleString() : '-';
+        
+        // ALTN - "ALTN      DNKN      3774    0049"
+        // Key: match ALTN, skip airport code and spaces, grab weight before time
+        const altnMatch = text.match(/\bALTN\b[^\n]*?(\d{3,6})\s+\d{4}\b/);
+        data.altnFuel = altnMatch ? parseInt(altnMatch[1]).toLocaleString() : '-';
+        
+        // FINL - "FINL  1864  0030"
+        const finlMatch = text.match(/\bFINL\s+(\d{3,6})\s+\d{4}\b/);
+        data.finlFuel = finlMatch ? parseInt(finlMatch[1]).toLocaleString() : '-';
+        
+        // MIN FUEL REQ
+        const minFuelMatch = text.match(/MIN\s+FUEL\s+REQ\s+(\d+)/);
+        data.minFuelReq = minFuelMatch ? parseInt(minFuelMatch[1]).toLocaleString() : '-';
+        
+        // RAMP FUEL - from fuel table "RAMP FUEL 48230 0930"
+        // IMPORTANT: Also appears in TANKERING REMARKS "RAMP FUEL 9340KG"
+        // Strategy: prefer match with 4-digit time suffix (fuel table format)
+        const rampWithTime = text.match(/\bRAMP\s+FUEL\s+(\d{4,6})\s+\d{4}\b/);
+        if (rampWithTime) {
+            data.rampFuel = parseInt(rampWithTime[1]).toLocaleString();
+        } else {
+            // Fallback: last RAMP FUEL match
+            const allRamp = [...text.matchAll(/\bRAMP\s+FUEL\s+(\d{4,6})\b/g)];
+            if (allRamp.length > 0) {
+                data.rampFuel = parseInt(allRamp[allRamp.length - 1][1]).toLocaleString();
+            } else {
+                data.rampFuel = '-';
+            }
+        }
+        
+        // --- BLOCK TIME ---
+        // "BLK    0750  TRIP 0649" or "BLK  0750"
+        const blockMatch = text.match(/\bBLK\s+(\d{4})\b/);
+        data.blockTime = blockMatch ? blockMatch[1] : '-';
+        
+        // If flight time wasn't captured from the fuel table, try BLK line
+        if (data.flightTime === '-') {
+            const blkTripMatch = text.match(/\bBLK\s+\d{4}\s+TRIP\s+(\d{4})\b/);
+            data.flightTime = blkTripMatch ? blkTripMatch[1] : '-';
+        }
+        
+        // --- CRITICAL FUEL CALCULATIONS ---
+        const rampFuelNum = parseInt((data.rampFuel || '').replace(/,/g, '')) || 0;
+        const minFuelNum = minFuelMatch ? parseInt(minFuelMatch[1]) : 0;
+        const finlFuelNum = finlMatch ? parseInt(finlMatch[1]) : 0;
+        
+        if (rampFuelNum > 0 && minFuelNum > 0) {
+            data.timeToMinDiv = ((rampFuelNum - minFuelNum) / 66.6).toFixed(1);
+        } else {
+            data.timeToMinDiv = '-';
+        }
+        
+        if (minFuelNum > 0 && finlFuelNum > 0) {
+            data.timeToFinalRes = ((minFuelNum - finlFuelNum) / 66.6).toFixed(1);
+        } else {
+            data.timeToFinalRes = '-';
+        }
+        
+        // --- DEPARTURE ROUTE ---
+        const depRouteMatch = text.match(/DEFRTE\s*:\s*([^\n]+)/);
+        data.depRoute = depRouteMatch ? depRouteMatch[1].trim() : '-';
+        
+        // --- ALTERNATES ---
+        // Format: ICAO RWY DIST FL WC TIME FUEL ROUTE
+        // e.g.: DNKN 24 0260 290 P001 0049 3774 DCT ABC...
+        const alternates = [];
+        const altRegex = /\b([A-Z]{4})\s+(\d{1,2}[RLC]?)\s+(\d{4})\s+(\d{3})\s+[PM](\d{3})\s+(\d{4})\s+(\d{3,6})\b/g;
+        let altMatchResult;
+        const altMatchPositions = [];
+        while ((altMatchResult = altRegex.exec(text)) !== null) {
+            altMatchPositions.push({
+                icao: altMatchResult[1],
+                runway: altMatchResult[2],
+                dist: altMatchResult[3],
+                fl: altMatchResult[4],
+                wc: altMatchResult[5],
+                time: altMatchResult[6],
+                fuel: parseInt(altMatchResult[7]),
+                matchEnd: altMatchResult.index + altMatchResult[0].length
+            });
+        }
+        // Extract routes (text between matches)
+        altMatchPositions.forEach((alt, i) => {
+            const nextStart = i < altMatchPositions.length - 1 
+                ? text.lastIndexOf(altMatchPositions[i+1].icao, altMatchPositions[i+1].matchEnd)
+                : text.length;
+            const routeText = text.substring(alt.matchEnd, nextStart).trim();
+            // Clean route: remove excessive whitespace
+            alt.route = routeText.replace(/\s{2,}/g, ' ').substring(0, 80);
+            alternates.push(alt);
+        });
+        data.alternates = alternates;
+        
+        // Debug log for development
+        console.log('[Parser] Parsed data:', JSON.stringify(data, null, 2));
+        
+        return data;
+    }
+
+    // =========================================================================
+    // DISPLAY DATA
+    // =========================================================================
+    function displayData(data) {
+        flightPlanData = data;
+        
+        // All value fields to populate
+        const fields = {
+            'callsignFlight': data.callsignFlight,
+            'typeReg': data.typeReg,
+            'departure': data.departure,
+            'arrival': data.arrival,
+            'std': data.std,
+            'sta': data.sta,
+            'flightTime': data.flightTime,
+            'blockTime': data.blockTime,
+            'flightLevel': data.flightLevel,
+            'dailyCheck': data.dailyCheck,
+            'ofpNumber': data.ofpNumber,
+            'mzfw': data.mzfw,
+            'ezfw': data.ezfw,
+            'mtow': data.mtow,
+            'etow': data.etow,
+            'mlwt': data.mlwt,
+            'elwt': data.elwt,
+            'taxiFuel': data.taxiFuel,
+            'tripFuel': data.tripFuel,
+            'contMinm': data.contMinm,
+            'altnFuel': data.altnFuel,
+            'finlFuel': data.finlFuel,
+            'minFuelReq': data.minFuelReq,
+            'rampFuel': data.rampFuel,
+            'depRoute': data.depRoute,
+        };
+        
+        for (const [id, value] of Object.entries(fields)) {
+            const el = document.getElementById(id);
+            if (el) el.textContent = value || '-';
+        }
+        
+        // Time calculations (removed - elements no longer exist)
+        const tmdEl = document.getElementById('timeToMinDiv');
+        const tfrEl = document.getElementById('timeToFinalRes');
+        if (tmdEl) tmdEl.textContent = (data.timeToMinDiv && data.timeToMinDiv !== '-') ? data.timeToMinDiv + ' min' : '-';
+        if (tfrEl) tfrEl.textContent = (data.timeToFinalRes && data.timeToFinalRes !== '-') ? data.timeToFinalRes + ' min' : '-';
+        
+        // Alternates - with PLAN REQ and TIME TO MIN REQ calculations
+        const alternatesDiv = document.getElementById('alternates');
+        const finlFuelValue = parseInt((data.finlFuel || '').replace(/,/g, '')) || 0;
+        
+        if (data.alternates && data.alternates.length > 0) {
+            let html = '<div style="overflow-x:auto;">' +
+                '<table style="width:100%; border-collapse:separate; border-spacing:0; font-size:0.95rem;">' +
+                '<thead><tr>' +
+                '<th style="text-align:left; padding:0.75rem 1rem; color:#9CA3AF; font-size:0.7rem; text-transform:uppercase; letter-spacing:0.1em; font-weight:600; border-bottom:1px solid rgba(255,255,255,0.1);">DEST</th>' +
+                '<th style="text-align:center; padding:0.75rem 1rem; color:#9CA3AF; font-size:0.7rem; text-transform:uppercase; letter-spacing:0.1em; font-weight:600; border-bottom:1px solid rgba(255,255,255,0.1);">TIME</th>' +
+                '<th style="text-align:right; padding:0.75rem 1rem; color:#9CA3AF; font-size:0.7rem; text-transform:uppercase; letter-spacing:0.1em; font-weight:600; border-bottom:1px solid rgba(255,255,255,0.1);">FUEL</th>' +
+                '<th style="text-align:right; padding:0.75rem 1rem; color:#9CA3AF; font-size:0.7rem; text-transform:uppercase; letter-spacing:0.1em; font-weight:600; border-bottom:1px solid rgba(255,255,255,0.1);">PLAN REQ<br><span style="font-size:0.6rem; color:#6B7280;">(FUEL + FINL)</span></th>' +
+                '<th style="text-align:right; padding:0.75rem 1rem; color:#9CA3AF; font-size:0.7rem; text-transform:uppercase; letter-spacing:0.1em; font-weight:600; border-bottom:1px solid rgba(255,255,255,0.1);">TIME TO MIN REQ<br><span style="font-size:0.6rem; color:#6B7280;">B787: ÷66.6 | B777: ÷100</span></th>' +
+                '<th style="text-align:center; padding:0.75rem 1rem; color:#9CA3AF; font-size:0.7rem; text-transform:uppercase; letter-spacing:0.1em; font-weight:600; border-bottom:1px solid rgba(255,255,255,0.1);">ACTIONS</th>' +
+                '</tr></thead><tbody>';
+            
+            data.alternates.forEach((alt, index) => {
+                const fuelNum = alt.fuel;
+                const planReq = fuelNum + finlFuelValue;
+                
+                html += '<tr style="border-bottom:1px solid rgba(255,255,255,0.05);">' +
+                    '<td style="padding:0.75rem 1rem;"><strong class="accent-cyan text-lg">' + alt.icao + '</strong></td>' +
+                    '<td style="padding:0.75rem 1rem; text-align:center; font-weight:600;">' + alt.time + '</td>' +
+                    '<td style="padding:0.75rem 1rem; text-align:right; font-weight:700;" class="accent-amber">' + fuelNum.toLocaleString() + '</td>' +
+                    '<td style="padding:0.75rem 1rem; text-align:right; font-weight:700;" class="accent-green">' + planReq.toLocaleString() + '</td>' +
+                    '<td style="padding:0.75rem 1rem; text-align:right; font-weight:700;" class="accent-cyan" data-altn-planreq="' + planReq + '">-</td>' +
+                    '<td style="padding:0.75rem 1rem; text-align:center;">' +
+                    '<button onclick="editAlternate(' + index + ')" class="px-3 py-1 rounded bg-blue-500 hover:bg-blue-600 text-white text-sm mr-2" title="Edit">✏️</button>' +
+                    '<button onclick="deleteAlternate(' + index + ')" class="px-3 py-1 rounded bg-red-500 hover:bg-red-600 text-white text-sm" title="Delete">🗑️</button>' +
+                    '</td>' +
+                    '</tr>';
+            });
+            
+            html += '</tbody></table></div>' +
+                '<div style="margin-top:1rem; display:flex; gap:1rem; flex-wrap:wrap; align-items:flex-start;">' +
+                '<div style="flex:1; min-width:250px; padding:0.75rem 1rem; background:rgba(168,85,247,0.1); border:1px solid rgba(168,85,247,0.3); border-radius:0.75rem;">' +
+                '<div class="label" style="color:#A855F7; margin-bottom:0.5rem;">PLAN REMAINING (enter to calculate TIME TO MIN REQ)</div>' +
+                '<input type="number" id="planRemAltn" class="w-full p-3 rounded-lg" placeholder="Enter PLAN REMAINING fuel" ' +
+                'oninput="updateAltnCalculations()" style="max-width:300px;">' +
+                '</div>' +
+                '<div style="display:flex; align-items:flex-end;">' +
+                '<button onclick="openAddAlternateModal()" class="px-6 py-3 rounded-lg font-bold transition-all" style="background:rgba(34,197,94,0.2); border:2px solid #22C55E; color:#22C55E; hover:background:rgba(34,197,94,0.3);">➕ Add Alternate</button>' +
+                '</div>' +
+                '</div>';
+            
+            alternatesDiv.innerHTML = html;
+        } else {
+            alternatesDiv.innerHTML = '<div class="text-gray-500 text-center py-4">No alternates parsed</div>' +
+                '<div style="margin-top:1rem; text-align:center;">' +
+                '<button onclick="openAddAlternateModal()" class="px-6 py-3 rounded-lg font-bold transition-all" style="background:rgba(34,197,94,0.2); border:2px solid #22C55E; color:#22C55E;">➕ Add Alternate</button>' +
+                '</div>';
+        }
+        
+        // Restore manual inputs from saved data
+        if (data.atis) document.getElementById('atis').value = data.atis;
+        if (data.stand) document.getElementById('stand').value = data.stand;
+        if (data.toci) document.getElementById('toci').value = data.toci;
+        if (data.planRem) document.getElementById('planRem').value = data.planRem;
+        if (data.planReq) document.getElementById('planReq').value = data.planReq;
+        if (data.captainName) document.getElementById('captainName').value = data.captainName;
+        if (data.foName) document.getElementById('foName').value = data.foName;
+        if (data.csdName) document.getElementById('csdName').value = data.csdName;
+        if (data.csName) document.getElementById('csName').value = data.csName;
+        if (data.destinoName) document.getElementById('destinoName').value = data.destinoName;
+        if (data.timeToDest) document.getElementById('timeToDest').value = data.timeToDest;
+        if (data.temperature) document.getElementById('temperature').value = data.temperature;
+        if (data.localTime) document.getElementById('localTime').value = data.localTime;
+        if (data.depAtis) document.getElementById('depAtis').value = data.depAtis;
+        if (data.depGate) document.getElementById('depGate').value = data.depGate;
+        if (data.depCI) document.getElementById('depCI').value = data.depCI;
+        if (data.depRwy) document.getElementById('depRwy').value = data.depRwy;
+        if (data.depSid) document.getElementById('depSid').value = data.depSid;
+        if (data.arrAtis) document.getElementById('arrAtis').value = data.arrAtis;
+        if (data.arrGate) document.getElementById('arrGate').value = data.arrGate;
+        if (data.arrRwy) document.getElementById('arrRwy').value = data.arrRwy;
+        if (data.arrStar) document.getElementById('arrStar').value = data.arrStar;
+        if (data.atd) document.getElementById('atd').value = data.atd;
+        if (data.ata) document.getElementById('ata').value = data.ata;
+        
+        // Check ETOW vs MLWT and show warning if needed
+        checkETOWvsMLWT();
+        
+        // Check Daily Check expiration
+        checkDailyCheck();
+    }
+
+    // =========================================================================
+    // ETOW vs MLWT WARNING CHECK
+    // =========================================================================
+    function checkETOWvsMLWT() {
+        const etowEl = document.getElementById('etow');
+        const mlwtEl = document.getElementById('mlwt');
+        const warningEl = document.getElementById('etowWarning');
+        
+        if (!etowEl || !mlwtEl || !warningEl) return;
+        
+        // Get values and remove commas and non-numeric characters
+        const etowText = etowEl.textContent.trim().replace(/,/g, '');
+        const mlwtText = mlwtEl.textContent.trim().replace(/,/g, '');
+        
+        // Parse as numbers
+        const etow = parseFloat(etowText);
+        const mlwt = parseFloat(mlwtText);
+        
+        // Show warning if ETOW < MLWT and both are valid numbers
+        if (!isNaN(etow) && !isNaN(mlwt) && etow < mlwt) {
+            warningEl.classList.remove('hidden');
+        } else {
+            warningEl.classList.add('hidden');
+        }
+    }
+
+    // =========================================================================
+    // DAILY CHECK WARNING CHECK
+    // =========================================================================
+    // DELAY CALCULATION
+    function calculateDelay(type) {
+        const scheduled = type === 'departure' ? document.getElementById('std').textContent.trim() : document.getElementById('sta').textContent.trim();
+        const actual = type === 'departure' ? document.getElementById('atd').value.trim() : document.getElementById('ata').value.trim();
+        const delayElement = type === 'departure' ? document.getElementById('departureDelay') : document.getElementById('arrivalDelay');
+
+        if (!scheduled || scheduled === '-' || !actual || actual === '') {
+            delayElement.textContent = '-';
+            delayElement.style.color = '#10B981';
+            return;
+        }
+
+        // Parse DD/HHMM format
+        const parseTime = (timeStr) => {
+            const match = timeStr.match(/(\d{1,2})\/(\d{4})/);
+            if (!match) return null;
+            const day = parseInt(match[1]);
+            const hours = parseInt(match[2].substring(0, 2));
+            const minutes = parseInt(match[2].substring(2, 4));
+            return { day, hours, minutes };
+        };
+
+        const schedParsed = parseTime(scheduled);
+        const actualParsed = parseTime(actual);
+
+        if (!schedParsed || !actualParsed) {
+            delayElement.textContent = 'Invalid format';
+            delayElement.style.color = '#EF4444';
+            return;
+        }
+
+        // Calculate total minutes from day 1 00:00
+        const schedMinutes = (schedParsed.day * 24 * 60) + (schedParsed.hours * 60) + schedParsed.minutes;
+        const actualMinutes = (actualParsed.day * 24 * 60) + (actualParsed.hours * 60) + actualParsed.minutes;
+
+        const diffMinutes = actualMinutes - schedMinutes;
+
+        if (diffMinutes === 0) {
+            delayElement.textContent = 'On Time';
+            delayElement.style.color = '#10B981'; // Green
+        } else if (diffMinutes > 0) {
+            // Delayed
+            const hours = Math.floor(diffMinutes / 60);
+            const mins = diffMinutes % 60;
+            if (hours > 0) {
+                delayElement.textContent = `+${hours}h ${mins}min`;
+            } else {
+                delayElement.textContent = `+${mins}min`;
+            }
+            delayElement.style.color = '#EF4444'; // Red
+        } else {
+            // Early
+            const absDiff = Math.abs(diffMinutes);
+            const hours = Math.floor(absDiff / 60);
+            const mins = absDiff % 60;
+            if (hours > 0) {
+                delayElement.textContent = `-${hours}h ${mins}min`;
+            } else {
+                delayElement.textContent = `-${mins}min`;
+            }
+            delayElement.style.color = '#10B981'; // Green (early is good)
+        }
+    }
+
+    function checkDailyCheck() {
+        const staEl = document.getElementById('sta');
+        const dailyCheckEl = document.getElementById('dailyCheck');
+        const warningEl = document.getElementById('dailyCheckWarning');
+        
+        if (!staEl || !dailyCheckEl || !warningEl) return;
+        
+        const sta = staEl.textContent.trim();
+        const dailyCheck = dailyCheckEl.textContent.trim();
+        
+        if (sta === '-' || dailyCheck === '-') {
+            warningEl.classList.add('hidden');
+            return;
+        }
+        
+        // Parse STA (format: DD/HHMM or DDHHMM)
+        let staDay, staHour, staMin;
+        if (sta.includes('/')) {
+            const parts = sta.split('/');
+            staDay = parseInt(parts[0]);
+            const time = parts[1];
+            staHour = parseInt(time.substring(0, 2));
+            staMin = parseInt(time.substring(2, 4));
+        } else {
+            staDay = parseInt(sta.substring(0, 2));
+            staHour = parseInt(sta.substring(2, 4));
+            staMin = parseInt(sta.substring(4, 6));
+        }
+        
+        // Parse Daily Check (format: DD/HHMM)
+        let dcDay, dcHour, dcMin;
+        if (dailyCheck.includes('/')) {
+            const parts = dailyCheck.split('/');
+            dcDay = parseInt(parts[0]);
+            const time = parts[1];
+            dcHour = parseInt(time.substring(0, 2));
+            dcMin = parseInt(time.substring(2, 4));
+        } else {
+            dcDay = parseInt(dailyCheck.substring(0, 2));
+            dcHour = parseInt(dailyCheck.substring(2, 4));
+            dcMin = parseInt(dailyCheck.substring(4, 6));
+        }
+        
+        // Calculate time difference in minutes
+        const staMinutes = (staDay * 24 * 60) + (staHour * 60) + staMin;
+        const dcMinutes = (dcDay * 24 * 60) + (dcHour * 60) + dcMin;
+        const diffMinutes = staMinutes - dcMinutes;
+        
+        // Show warning if difference is more than 48 hours (2880 minutes)
+        if (diffMinutes > 2880) {
+            warningEl.classList.remove('hidden');
+        } else {
+            warningEl.classList.add('hidden');
+        }
+    }
+
+    // =========================================================================
+    // CONTENTEDITABLE AUTO-SAVE
+    // Saves edits from all contenteditable .value fields to localStorage
+    // =========================================================================
+    (function setupContentEditableSave() {
+        // Debounce timer
+        let ceTimer = null;
+        
+        document.addEventListener('input', function(e) {
+            if (isResetting) return; // Skip saves during reset
+            if (e.target.matches('.value[contenteditable="true"]')) {
+                // Update flightPlanData with the edited value
+                const id = e.target.id;
+                if (id && flightPlanData) {
+                    flightPlanData[id] = e.target.textContent;
+                }
+                
+                // Check ETOW vs MLWT if either value changed
+                if (id === 'etow' || id === 'mlwt') {
+                    checkETOWvsMLWT();
+                }
+                
+                // Check Daily Check if STA or dailyCheck changed
+                if (id === 'sta' || id === 'dailyCheck') {
+                    // Recalculate Daily Check if STA changed
+                    if (id === 'sta' && flightPlanData) {
+                        const newDC = calculateDailyCheck(e.target.textContent);
+                        const dcEl = document.getElementById('dailyCheck');
+                        if (dcEl && newDC !== '-') {
+                            dcEl.textContent = newDC;
+                            flightPlanData.dailyCheck = newDC;
+                        }
+                    }
+                    checkDailyCheck();
+                }
+                
+                // Debounced save
+                if (ceTimer) clearTimeout(ceTimer);
+                ceTimer = setTimeout(() => {
+                    saveToLocalStorage();
+                    showSaveToast();
+                }, 600);
+            }
+        });
+    })();
+
+    // =========================================================================
+    // PA TEMPLATE MANAGEMENT
+    // =========================================================================
+    function loadPATemplates() {
+        const saved = localStorage.getItem('paTemplates');
+        if (saved) {
+            paTemplates = JSON.parse(saved);
+        } else {
+            paTemplates = [
+                {
+                    id: 1,
+                    name: 'Welcome Boarding',
+                    content: 'Good morning/afternoon/evening ladies and gentlemen. Welcome aboard flight {FLIGHTNUMBER} from {FROM} to {TO}. My name is Captain {CAPTAIN}, and I will be your captain for today\'s flight. Joining me in the cockpit is First Officer {FO}. Our flight time today will be approximately {FLIGHTTIME}, and we will be cruising at {FL}. Please ensure your seatbelts are fastened and all electronic devices are in airplane mode. Thank you for choosing to fly with us today.'
+                },
+                {
+                    id: 2,
+                    name: 'Cruise PA',
+                    content: 'Ladies and gentlemen, this is Captain {CAPTAIN} speaking from the flight deck. We are now cruising at {FL}, and our estimated time of arrival in {TO} is as scheduled. The weather ahead looks good, and we expect a smooth flight. The cabin crew, led by {CSD}, will be coming through the cabin shortly with refreshments. Please sit back, relax, and enjoy the flight.'
+                },
+                {
+                    id: 3,
+                    name: 'Descent PA',
+                    content: 'Ladies and gentlemen, this is Captain {CAPTAIN}. We have now begun our descent into {TO}. We expect to be on the ground in approximately 20 minutes. Please ensure your seatbelts are fastened, tray tables are stowed, and seat backs are in the upright position. Thank you.'
+                }
+            ];
+            savePATemplates();
+        }
+    }
+
+    function savePATemplates() {
+        localStorage.setItem('paTemplates', JSON.stringify(paTemplates));
+    }
+
+    function renderPATemplatesList() {
+        const list = document.getElementById('paTemplatesList');
+        list.innerHTML = paTemplates.map(template => 
+            '<div class="pa-template-item ' + (selectedTemplateId === template.id ? 'selected' : '') + '" onclick="selectTemplate(' + template.id + ')">' +
+            '<div class="font-bold text-lg mb-1">' + template.name + '</div>' +
+            '<div class="text-sm text-gray-400">' + template.content.substring(0, 60) + '...</div>' +
+            '<div class="mt-2 flex gap-2">' +
+            '<button onclick="event.stopPropagation(); editTemplate(' + template.id + ')" class="text-xs text-cyan-400 hover:text-cyan-300">✏️ Edit</button>' +
+            '<button onclick="event.stopPropagation(); deleteTemplate(' + template.id + ')" class="text-xs text-red-400 hover:text-red-300">🗑️ Delete</button>' +
+            '</div></div>'
+        ).join('');
+    }
+
+    function selectTemplate(id) {
+        selectedTemplateId = id;
+        renderPATemplatesList();
+        updatePAPreview();
+    }
+
+    function showNewTemplateForm() {
+        editingTemplateId = null;
+        document.getElementById('templateName').value = '';
+        document.getElementById('templateContent').value = '';
+        document.getElementById('paEditorSection').classList.remove('hidden');
+    }
+
+    function editTemplate(id) {
+        const template = paTemplates.find(t => t.id === id);
+        if (template) {
+            editingTemplateId = id;
+            document.getElementById('templateName').value = template.name;
+            document.getElementById('templateContent').value = template.content;
+            document.getElementById('paEditorSection').classList.remove('hidden');
+        }
+    }
+
+    function deleteTemplate(id) {
+        if (confirm('Are you sure you want to delete this template?')) {
+            paTemplates = paTemplates.filter(t => t.id !== id);
+            if (selectedTemplateId === id) selectedTemplateId = null;
+            savePATemplates();
+            renderPATemplatesList();
+            updatePAPreview();
+        }
+    }
+
+    function insertTag(tag) {
+        const textarea = document.getElementById('templateContent');
+        const cursorPos = textarea.selectionStart;
+        const textBefore = textarea.value.substring(0, cursorPos);
+        const textAfter = textarea.value.substring(textarea.selectionEnd);
+        
+        // Insert tag at cursor position
+        textarea.value = textBefore + tag + textAfter;
+        
+        // Move cursor after inserted tag
+        const newCursorPos = cursorPos + tag.length;
+        textarea.setSelectionRange(newCursorPos, newCursorPos);
+        
+        // Focus back on textarea
+        textarea.focus();
+    }
+    
+    function saveTemplate() {
+        const name = document.getElementById('templateName').value.trim();
+        const content = document.getElementById('templateContent').value.trim();
+        
+        if (!name || !content) {
+            alert('Please fill in both template name and content');
+            return;
+        }
+        
+        if (editingTemplateId) {
+            const template = paTemplates.find(t => t.id === editingTemplateId);
+            if (template) {
+                template.name = name;
+                template.content = content;
+            }
+        } else {
+            const newId = paTemplates.length > 0 ? Math.max(...paTemplates.map(t => t.id)) + 1 : 1;
+            paTemplates.push({ id: newId, name, content });
+            selectedTemplateId = newId;
+        }
+        
+        savePATemplates();
+        renderPATemplatesList();
+        cancelTemplateEdit();
+        updatePAPreview();
+    }
+
+    function cancelTemplateEdit() {
+        document.getElementById('paEditorSection').classList.add('hidden');
+        editingTemplateId = null;
+    }
+
+    function updatePAPreview() {
+        if (!selectedTemplateId) {
+            document.getElementById('paPreview').textContent = 'Select a PA template to preview...';
+            return;
+        }
+        
+        const template = paTemplates.find(t => t.id === selectedTemplateId);
+        if (!template) return;
+        
+        let preview = template.content;
+        
+        preview = preview.replace(/{CAPTAIN}/g, document.getElementById('captainName').value || '{CAPTAIN}');
+        preview = preview.replace(/{FO}/g, document.getElementById('foName').value || '{FO}');
+        preview = preview.replace(/{CSD}/g, document.getElementById('csdName').value || '{CSD}');
+        preview = preview.replace(/{CS}/g, document.getElementById('csName').value || '{CS}');
+        preview = preview.replace(/{FROM}/g, flightPlanData.departure || '{FROM}');
+        preview = preview.replace(/{TO}/g, flightPlanData.arrival || '{TO}');
+        preview = preview.replace(/{FLIGHTTIME}/g, flightPlanData.flightTime || '{FLIGHTTIME}');
+        preview = preview.replace(/{FL}/g, flightPlanData.flightLevel || '{FL}');
+        preview = preview.replace(/{FLIGHTNUMBER}/g, flightPlanData.flightNumber || '{FLIGHTNUMBER}');
+        preview = preview.replace(/{AIRCRAFT}/g, flightPlanData.aircraftType || '{AIRCRAFT}');
+        preview = preview.replace(/{DESTINO}/g, document.getElementById('destinoName').value || '{DESTINO}');
+        preview = preview.replace(/{TIMETODEST}/g, document.getElementById('timeToDest').value || '{TIMETODEST}');
+        preview = preview.replace(/{TEMPERATURE}/g, document.getElementById('temperature').value || '{TEMPERATURE}');
+        preview = preview.replace(/{LOCALTIME}/g, document.getElementById('localTime').value || '{LOCALTIME}');
+        
+        document.getElementById('paPreview').textContent = preview;
+    }
+
+    function copyPAToClipboard() {
+        const text = document.getElementById('paPreview').textContent;
+        if (text === 'Select a PA template to preview...') {
+            alert('Please select a PA template first');
+            return;
+        }
+        navigator.clipboard.writeText(text).then(() => {
+            alert('PA copied to clipboard!');
+        }).catch(() => {
+            // Fallback for older browsers
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            alert('PA copied to clipboard!');
+        });
+    }
+
+    // =========================================================================
+    // LOCAL STORAGE - save & load with all manual fields
+    // =========================================================================
+    function saveToLocalStorage() {
+        const getVal = (id) => {
+            const el = document.getElementById(id);
+            return el ? el.value : '';
+        };
+        
+        const data = {
+            rawInput: getVal('rawInput'),
+            atis: getVal('atis'),
+            stand: getVal('stand'),
+            toci: getVal('toci'),
+            planRem: getVal('planRem'),
+            planReq: getVal('planReq'),
+            planRemAltn: getVal('planRemAltn'),
+            captainName: getVal('captainName'),
+            foName: getVal('foName'),
+            csdName: getVal('csdName'),
+            csName: getVal('csName'),
+            destinoName: getVal('destinoName'),
+            timeToDest: getVal('timeToDest'),
+            temperature: getVal('temperature'),
+            localTime: getVal('localTime'),
+            depAtis: getVal('depAtis'),
+            depGate: getVal('depGate'),
+            depCI: getVal('depCI'),
+            depRwy: getVal('depRwy'),
+            depSid: getVal('depSid'),
+            arrAtis: getVal('arrAtis'),
+            arrGate: getVal('arrGate'),
+            arrRwy: getVal('arrRwy'),
+            arrStar: getVal('arrStar'),
+            atd: getVal('atd'),
+            ata: getVal('ata'),
+        };
+        
+        // Also save any contenteditable overrides
+        if (flightPlanData) {
+            data.editedFields = {};
+            const editableIds = [
+                'callsign', 'flightNumber', 'aircraftType', 'registration',
+                'departure', 'arrival', 'ofpNumber',
+                'std', 'sta', 'flightTime', 'blockTime', 'flightLevel',
+                'mzfw', 'ezfw', 'mtow', 'etow', 'mlwt', 'elwt',
+                'taxiFuel', 'tripFuel', 'contMinm', 'altnFuel', 'finlFuel',
+                'minFuelReq', 'rampFuel', 'depRoute'
+            ];
+            editableIds.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) data.editedFields[id] = el.textContent;
+            });
+        }
+        
+        localStorage.setItem('flightPlanData', JSON.stringify(data));
+    }
+
+    function loadFromLocalStorage() {
+        const saved = localStorage.getItem('flightPlanData');
+        if (!saved) return;
+        
+        try {
+            const data = JSON.parse(saved);
+            if (data.rawInput) {
+                document.getElementById('rawInput').value = data.rawInput;
+                const parsed = parseFlightPlan(data.rawInput);
+                
+                // Restore manual inputs
+                parsed.atis = data.atis || '';
+                parsed.stand = data.stand || '';
+                parsed.toci = data.toci || '';
+                parsed.planRem = data.planRem || '';
+                parsed.planReq = data.planReq || '';
+                parsed.captainName = data.captainName || '';
+                parsed.foName = data.foName || '';
+                parsed.csdName = data.csdName || '';
+                parsed.csName = data.csName || '';
+                parsed.depAtis = data.depAtis || '';
+                parsed.depGate = data.depGate || '';
+                parsed.depCI = data.depCI || '';
+                parsed.depRwy = data.depRwy || '';
+                parsed.depSid = data.depSid || '';
+                parsed.arrAtis = data.arrAtis || '';
+                parsed.arrGate = data.arrGate || '';
+                parsed.arrRwy = data.arrRwy || '';
+                parsed.arrStar = data.arrStar || '';
+                parsed.atd = data.atd || '';
+                parsed.ata = data.ata || '';
+                
+                displayData(parsed);
+                
+                // Restore contenteditable overrides AFTER displayData
+                if (data.editedFields) {
+                    for (const [id, value] of Object.entries(data.editedFields)) {
+                        const el = document.getElementById(id);
+                        if (el && value) el.textContent = value;
+                    }
+                }
+                
+                // Restore planRemAltn and recalculate
+                if (data.planRemAltn) {
+                    const planRemAltnEl = document.getElementById('planRemAltn');
+                    if (planRemAltnEl) {
+                        planRemAltnEl.value = data.planRemAltn;
+                        updateAltnCalculations();
+                    }
+                }
+                
+                document.getElementById('inputView').classList.add('hidden');
+                document.getElementById('dashboardView').classList.remove('hidden');
+            }
+        } catch (e) {
+            console.error('[Storage] Error loading saved data:', e);
+        }
+    }
+
+    // =========================================================================
+    // LOAD FLIGHT PLAN HANDLER
+    // =========================================================================
+    function loadFlightPlan() {
+        const rawText = document.getElementById('rawInput').value.trim();
+        if (!rawText) {
+            alert('Please paste a flight plan or upload a photo first!');
+            return;
+        }
+        
+        const parsed = parseFlightPlan(rawText);
+        displayData(parsed);
+        saveToLocalStorage();
+        
+        document.getElementById('inputView').classList.add('hidden');
+        document.getElementById('dashboardView').classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // SKIP UPLOAD - Go directly to dashboard without loading flight plan
+    // =========================================================================
+    function skipUpload() {
+        // Hide input view and show dashboard
+        document.getElementById('inputView').classList.add('hidden');
+        document.getElementById('dashboardView').classList.remove('hidden');
+        
+        // Don't save to localStorage since no data was loaded
+        // User can still use PA Announcements, Checklist, TIMES/REST, etc.
+    }
+
+    // =========================================================================
+    // CLEAR TEXTAREA - Clear the flight plan textarea
+    // =========================================================================
+    function clearTextarea() {
+        document.getElementById('rawInput').value = '';
+    }
+
+    // =========================================================================
+    // NOTES FUNCTIONS
+    // =========================================================================
+    let notes = [];
+    let currentFilter = 'all';
+    
+    // Load notes from localStorage
+    function loadNotes() {
+        const saved = localStorage.getItem('flightNotes');
+        if (saved) {
+            notes = JSON.parse(saved);
+            renderNotes();
+        }
+    }
+    
+    // Save notes to localStorage
+    function saveNotesToStorage() {
+        localStorage.setItem('flightNotes', JSON.stringify(notes));
+    }
+    
+    // Show new note form
+    function showNewNoteForm() {
+        document.getElementById('newNoteForm').classList.remove('hidden');
+        document.getElementById('editNoteId').value = '';
+        document.getElementById('noteTitle').value = '';
+        document.getElementById('noteCategory').value = 'BRIEFING';
+        document.getElementById('notePriority').value = 'normal';
+        document.getElementById('noteContent').value = '';
+        document.querySelector('#newNoteForm h3').textContent = 'Create New Note';
+    }
+    
+    // Cancel note form
+    function cancelNoteForm() {
+        document.getElementById('newNoteForm').classList.add('hidden');
+    }
+    
+    // Save note
+    function saveNote() {
+        const title = document.getElementById('noteTitle').value.trim();
+        const category = document.getElementById('noteCategory').value;
+        const priority = document.getElementById('notePriority').value;
+        const content = document.getElementById('noteContent').value.trim();
+        const editId = document.getElementById('editNoteId').value;
+        
+        if (!content) {
+            alert('Please enter note content!');
+            return;
+        }
+        
+        if (editId) {
+            // Edit existing note
+            const note = notes.find(n => n.id === editId);
+            if (note) {
+                note.title = title;
+                note.category = category;
+                note.priority = priority;
+                note.content = content;
+            }
+        } else {
+            // Create new note
+            const note = {
+                id: 'note_' + Date.now(),
+                title: title,
+                category: category,
+                priority: priority,
+                content: content,
+                pinned: false,
+                timestamp: new Date().toISOString()
+            };
+            notes.unshift(note);
+        }
+        
+        saveNotesToStorage();
+        renderNotes();
+        cancelNoteForm();
+    }
+    
+    // Edit note
+    function editNote(id) {
+        const note = notes.find(n => n.id === id);
+        if (!note) return;
+        
+        document.getElementById('editNoteId').value = note.id;
+        document.getElementById('noteTitle').value = note.title;
+        document.getElementById('noteCategory').value = note.category;
+        document.getElementById('notePriority').value = note.priority;
+        document.getElementById('noteContent').value = note.content;
+        document.querySelector('#newNoteForm h3').textContent = 'Edit Note';
+        document.getElementById('newNoteForm').classList.remove('hidden');
+    }
+    
+    // Delete note
+    function deleteNote(id) {
+        if (!confirm('Are you sure you want to delete this note?')) return;
+        notes = notes.filter(n => n.id !== id);
+        saveNotesToStorage();
+        renderNotes();
+    }
+    
+    // Toggle pin
+    function togglePin(id) {
+        const note = notes.find(n => n.id === id);
+        if (note) {
+            note.pinned = !note.pinned;
+            saveNotesToStorage();
+            renderNotes();
+        }
+    }
+    
+    // Copy note content
+    function copyNoteContent(id) {
+        const note = notes.find(n => n.id === id);
+        if (note) {
+            navigator.clipboard.writeText(note.content).then(() => {
+                alert('✅ Note content copied to clipboard!');
+            });
+        }
+    }
+    
+    // Filter notes by category
+    function filterNotesByCategory(category) {
+        currentFilter = category;
+        
+        // Update active button
+        document.querySelectorAll('.filter-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+        document.querySelector(`[data-category="${category}"]`).classList.add('active');
+        
+        renderNotes();
+    }
+    
+    // Search notes
+    function searchNotes() {
+        renderNotes();
+    }
+    
+    // Render notes
+    function renderNotes() {
+        // Always reload from localStorage to ensure sync
+        const saved = localStorage.getItem('flightNotes');
+        if (saved) {
+            notes = JSON.parse(saved);
+        }
+        
+        const searchTerm = document.getElementById('noteSearch').value.toLowerCase();
+        
+        // Filter notes
+        let filteredNotes = notes.filter(note => {
+            const matchesCategory = currentFilter === 'all' || note.category === currentFilter;
+            const matchesSearch = !searchTerm || 
+                note.title.toLowerCase().includes(searchTerm) ||
+                note.content.toLowerCase().includes(searchTerm) ||
+                note.category.toLowerCase().includes(searchTerm);
+            return matchesCategory && matchesSearch;
+        });
+        
+        // Separate pinned and regular notes
+        const pinnedNotes = filteredNotes.filter(n => n.pinned);
+        const regularNotes = filteredNotes.filter(n => !n.pinned);
+        
+        // Render pinned notes
+        const pinnedSection = document.getElementById('pinnedNotesSection');
+        const pinnedList = document.getElementById('pinnedNotesList');
+        if (pinnedNotes.length > 0) {
+            pinnedSection.classList.remove('hidden');
+            pinnedList.innerHTML = pinnedNotes.map(note => renderNoteCard(note)).join('');
+        } else {
+            pinnedSection.classList.add('hidden');
+        }
+        
+        // Render regular notes
+        const notesList = document.getElementById('notesList');
+        const emptyState = document.getElementById('notesEmptyState');
+        
+        if (regularNotes.length > 0) {
+            notesList.innerHTML = regularNotes.map(note => renderNoteCard(note)).join('');
+            emptyState.classList.add('hidden');
+        } else if (pinnedNotes.length === 0) {
+            notesList.innerHTML = ''; // Clear old notes
+            emptyState.classList.remove('hidden');
+        } else {
+            notesList.innerHTML = '<p class="text-gray-400 text-center py-4">No more notes</p>';
+            emptyState.classList.add('hidden');
+        }
+    }
+    
+    // Render note card
+    function renderNoteCard(note) {
+        const categoryIcons = {
+            'BRIEFING': '📋',
+            'WEATHER': '🌤️',
+            'FUEL': '⛽',
+            'PERFORMANCE': '📊',
+            'ATC': '📡',
+            'NOTAM': '📄',
+            'OTHER': '📝'
+        };
+        
+        const priorityColors = {
+            'normal': '',
+            'important': 'priority-important',
+            'urgent': 'priority-urgent'
+        };
+        
+        const date = new Date(note.timestamp);
+        const formattedDate = `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+        
+        return `
+            <div class="note-card ${priorityColors[note.priority]} ${note.pinned ? 'pinned' : ''}">
+                <div class="flex justify-between items-start mb-2">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xl">${categoryIcons[note.category]}</span>
+                        <span class="text-sm font-semibold text-gray-400">${note.category}</span>
+                        ${note.pinned ? '<span class="text-yellow-400">📌</span>' : ''}
+                    </div>
+                    <span class="text-xs text-gray-500">${formattedDate}</span>
+                </div>
+                ${note.title ? `<h4 class="font-semibold text-white mb-2">${note.title}</h4>` : ''}
+                <p class="text-gray-300 whitespace-pre-wrap mb-3">${note.content}</p>
+                <div class="flex gap-2 flex-wrap">
+                    <button onclick="editNote('${note.id}')" class="text-xs px-3 py-1 rounded bg-blue-600 hover:bg-blue-700 transition-colors">
+                        ✏️ Edit
+                    </button>
+                    <button onclick="deleteNote('${note.id}')" class="text-xs px-3 py-1 rounded bg-red-600 hover:bg-red-700 transition-colors">
+                        🗑️ Delete
+                    </button>
+                    <button onclick="togglePin('${note.id}')" class="text-xs px-3 py-1 rounded bg-yellow-600 hover:bg-yellow-700 transition-colors">
+                        ${note.pinned ? '📌 Unpin' : '📌 Pin'}
+                    </button>
+                    <button onclick="copyNoteContent('${note.id}')" class="text-xs px-3 py-1 rounded bg-gray-600 hover:bg-gray-700 transition-colors">
+                        📋 Copy
+                    </button>
+                </div>
+            </div>
+        `;
+    }
+
+    // =========================================================================
+    // RESET - completely clears ALL data and visual fields
+    // =========================================================================
+    function resetFlightPlan() {
+        if (!confirm('Tem certeza que deseja resetar todos os dados do Flight Plan? Esta ação não pode ser desfeita.')) {
+            return;
+        }
+        
+        // Prevent contenteditable auto-save from re-saving while we clear fields
+        isResetting = true;
+        
+        // Clear ALL localStorage data
+        localStorage.removeItem('flightPlanData');
+        
+        // Clear textarea
+        document.getElementById('rawInput').value = '';
+        
+        // Clear image preview
+        const imgPreview = document.getElementById('imagePreview');
+        if (imgPreview) {
+            imgPreview.classList.add('hidden');
+            imgPreview.src = '';
+        }
+        
+        // Clear OCR status
+        const ocrStatus = document.getElementById('ocrStatus');
+        if (ocrStatus) ocrStatus.classList.add('hidden');
+        
+        // Clear ALL contenteditable displayed data fields
+        const fieldIds = [
+            'callsign', 'flightNumber', 'aircraftType', 'registration',
+            'departure', 'arrival', 'ofpNumber',
+            'std', 'sta', 'flightTime', 'blockTime', 'flightLevel',
+            'mzfw', 'ezfw', 'mtow', 'etow', 'mlwt', 'elwt',
+            'taxiFuel', 'tripFuel', 'contMinm', 'altnFuel', 'finlFuel',
+            'minFuelReq', 'rampFuel',
+            'timeToMinDiv', 'timeToFinalRes', 'depRoute'
+        ];
+        
+        fieldIds.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = '-';
+        });
+        
+        // Clear ALL manual input fields
+        const inputIds = ['planRem', 'planReq', 'atis', 'stand', 'toci',
+                          'captainName', 'foName', 'csdName', 'csName'];
+        inputIds.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = '';
+        });
+        
+        // Clear alternates
+        document.getElementById('alternates').innerHTML = 
+            '<div class="text-gray-500 text-center py-4">No alternates parsed</div>';
+        
+        // Clear PA preview
+        const paPreview = document.getElementById('paPreview');
+        if (paPreview) paPreview.textContent = 'Select a PA template to preview...';
+        selectedTemplateId = null;
+        
+        // Clear file inputs
+        document.getElementById('pdfInput').value = '';
+        document.getElementById('imageInput').value = '';
+        
+        // Reset global state
+        flightPlanData = {};
+        
+        // Re-enable auto-save AFTER all fields are cleared
+        isResetting = false;
+        
+        // Switch back to input view
+        document.getElementById('dashboardView').classList.add('hidden');
+        document.getElementById('inputView').classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // FUEL CALCULATIONS (manual override)
+    // =========================================================================
+    function updateFuelCalculations() {
+        // Function disabled - manual fuel calculations removed
+        return;
+    }
+
+    // ====================    // =========================================================================
+    // TIME TO MIN REQ CALCULATION
+    // B787: (PLAN REMAINING - PLAN REQ) / 66.6
+    // B777: (PLAN REMAINING - PLAN REQ) / 100
+    // =========================================================================
+    let currentAircraftType = 'B787'; // Default to B787
+    
+    function setReferenceAircraft(type) {
+        currentRefAircraft = type;
+        
+        // Hide all reference contents
+        document.getElementById('ref787').classList.add('hidden');
+        document.getElementById('ref777').classList.add('hidden');
+        
+        // Show selected reference
+        document.getElementById('ref' + type).classList.remove('hidden');
+        
+        // Update button styles
+        const btn787 = document.getElementById('refBtn787');
+        const btn777 = document.getElementById('refBtn777');
+        
+        if (type === '787') {
+            btn787.style.background = 'rgba(251, 191, 36, 0.3)';
+            btn787.style.borderColor = 'rgba(251, 191, 36, 0.5)';
+            btn787.style.color = '#FBB024';
+            btn777.style.background = 'rgba(107, 114, 128, 0.2)';
+            btn777.style.borderColor = 'rgba(107, 114, 128, 0.3)';
+            btn777.style.color = '#9CA3AF';
+        } else {
+            btn777.style.background = 'rgba(251, 191, 36, 0.3)';
+            btn777.style.borderColor = 'rgba(251, 191, 36, 0.5)';
+            btn777.style.color = '#FBB024';
+            btn787.style.background = 'rgba(107, 114, 128, 0.2)';
+            btn787.style.borderColor = 'rgba(107, 114, 128, 0.3)';
+            btn787.style.color = '#9CA3AF';
+        }
+        
+        // Render the reference card for the selected aircraft
+        renderReferenceCard();
+        
+        // Save preference
+        localStorage.setItem('referenceAircraft', type);
+    }
+    
+    function setAircraftType(type) {
+        currentAircraftType = type;
+        
+        // Update button styles
+        const btn787 = document.getElementById('btn787');
+        const btn777 = document.getElementById('btn777');
+        
+        if (type === 'B787') {
+            btn787.className = 'px-4 py-2 rounded-lg font-bold transition-all bg-cyan-500 text-black';
+            btn777.className = 'px-4 py-2 rounded-lg font-bold transition-all bg-gray-700 text-gray-400 hover:bg-gray-600';
+        } else {
+            btn787.className = 'px-4 py-2 rounded-lg font-bold transition-all bg-gray-700 text-gray-400 hover:bg-gray-600';
+            btn777.className = 'px-4 py-2 rounded-lg font-bold transition-all bg-cyan-500 text-black';
+        }
+        
+        // Recalculate with new formula
+        updateAltnCalculations();
+        
+        // Save preference
+        localStorage.setItem('aircraftType', type);
+    }
+    
+    function updateAltnCalculations() {
+        const planRemInput = document.getElementById('planRemAltn');
+        if (!planRemInput) return;
+        
+        const planRem = parseFloat(planRemInput.value) || 0;
+        
+        // Find all cells with data-altn-planreq attribute
+        const cells = document.querySelectorAll('[data-altn-planreq]');
+        cells.forEach(cell => {
+            const planReq = parseFloat(cell.getAttribute('data-altn-planreq')) || 0;
+            if (planRem > 0 && planReq > 0) {
+                const divisor = currentAircraftType === 'B787' ? 66.6 : 100;
+                const timeToMinReq = ((planRem - planReq) / divisor).toFixed(1);
+                cell.textContent = timeToMinReq + ' min';
+                // Color code: red if negative, green if positive
+                if (parseFloat(timeToMinReq) < 0) {
+                    cell.style.color = '#EF4444';
+                } else if (parseFloat(timeToMinReq) < 30) {
+                    cell.style.color = '#F59E0B';
+                } else {
+                    cell.style.color = '#10B981';
+                }
+            } else {
+                cell.textContent = '-';
+                cell.style.color = '';
+            }
+        });
+        
+        saveToLocalStorage();
+    }
+    
+    // =========================================================================
+    // ALTERNATE AIRPORTS CRUD OPERATIONS
+    // =========================================================================
+    let editingAlternateIndex = -1;
+    
+    function openAddAlternateModal() {
+        editingAlternateIndex = -1;
+        document.getElementById('alternateModalTitle').textContent = 'Add Alternate Airport';
+        document.getElementById('altIcao').value = '';
+        document.getElementById('altTime').value = '';
+        document.getElementById('altFuel').value = '';
+        document.getElementById('alternateModal').classList.remove('hidden');
+        
+        // Scroll to modal after a short delay to ensure it's rendered
+        setTimeout(() => {
+            document.getElementById('alternateModal').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 100);
+    }
+    
+    function editAlternate(index) {
+        if (!flightPlanData || !flightPlanData.alternates || !flightPlanData.alternates[index]) return;
+        
+        editingAlternateIndex = index;
+        const alt = flightPlanData.alternates[index];
+        
+        document.getElementById('alternateModalTitle').textContent = 'Edit Alternate Airport';
+        document.getElementById('altIcao').value = alt.icao;
+        document.getElementById('altTime').value = alt.time;
+        document.getElementById('altFuel').value = alt.fuel;
+        document.getElementById('alternateModal').classList.remove('hidden');
+        
+        // Scroll to modal after a short delay to ensure it's rendered
+        setTimeout(() => {
+            document.getElementById('alternateModal').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 100);
+    }
+    
+    function deleteAlternate(index) {
+        if (!flightPlanData || !flightPlanData.alternates) return;
+        
+        if (confirm('Are you sure you want to delete ' + flightPlanData.alternates[index].icao + '?')) {
+            flightPlanData.alternates.splice(index, 1);
+            displayData(flightPlanData);
+            saveToLocalStorage();
+        }
+    }
+    
+    function saveAlternate() {
+        const icao = document.getElementById('altIcao').value.trim().toUpperCase();
+        const time = document.getElementById('altTime').value.trim();
+        const fuel = parseInt(document.getElementById('altFuel').value);
+        
+        // Validation
+        if (!icao || icao.length !== 4) {
+            alert('Please enter a valid 4-letter ICAO code');
+            return;
+        }
+        if (!time || time.length !== 4 || isNaN(time)) {
+            alert('Please enter time in HHMM format (e.g., 0145)');
+            return;
+        }
+        if (isNaN(fuel) || fuel <= 0) {
+            alert('Please enter a valid fuel amount');
+            return;
+        }
+        
+        // Initialize alternates array if it doesn't exist
+        if (!flightPlanData) {
+            flightPlanData = { alternates: [] };
+        }
+        if (!flightPlanData.alternates) {
+            flightPlanData.alternates = [];
+        }
+        
+        const alternateData = {
+            icao: icao,
+            time: time,
+            fuel: fuel,
+            runway: '-',
+            dist: '0000',
+            fl: '000',
+            wc: '000',
+            route: 'Manual Entry'
+        };
+        
+        if (editingAlternateIndex >= 0) {
+            // Edit existing
+            flightPlanData.alternates[editingAlternateIndex] = alternateData;
+        } else {
+            // Add new
+            flightPlanData.alternates.push(alternateData);
+        }
+        
+        displayData(flightPlanData);
+        saveToLocalStorage();
+        closeAlternateModal();
+    }
+    
+    function closeAlternateModal() {
+        document.getElementById('alternateModal').classList.add('hidden');
+        editingAlternateIndex = -1;
+    }
+
+    // =========================================================================
+    // EDIT RAW DATA - go back to input view
+    // =========================================================================
+    function editRawData() {
+        document.getElementById('dashboardView').classList.add('hidden');
+        document.getElementById('inputView').classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // CHECKLIST/REMARKS FUNCTIONALITY
+    // =========================================================================
+    let checklists = [];
+    let customTemplates = [];
+    let editingChecklistId = null;
+    
+    // Pre-defined templates
+    const checklistTemplates = {
+        preflight: {
+            name: 'Pre-Flight Checklist',
+            steps: [
+                'Review OFP and weather',
+                'Check NOTAMS',
+                'Review MEL items',
+                'Verify fuel load',
+                'Check oxygen levels',
+                'Verify oil quantity',
+                'External inspection complete'
+            ]
+        },
+        approach: {
+            name: 'Approach Briefing',
+            steps: [
+                'Airport and runway',
+                'Approach type and minimums',
+                'Missed approach procedure',
+                'Weather and wind',
+                'Landing distance required',
+                'Go-around considerations',
+                'Threats and errors'
+            ]
+        },
+        departure: {
+            name: 'Departure Briefing',
+            steps: [
+                'Runway and SID',
+                'Initial altitude and heading',
+                'Departure frequency',
+                'Engine failure procedure',
+                'Weather considerations',
+                'Special procedures',
+                'Threats and errors'
+            ]
+        },
+        postflight: {
+            name: 'Post-Flight',
+            steps: [
+                'Park brake set',
+                'Shutdown checklist complete',
+                'Logbook entries',
+                'Report any defects',
+                'Secure cockpit',
+                'Debrief crew'
+            ]
+        }
+    };
+    
+    function showNewChecklistForm(skipClear = false) {
+        document.getElementById('newChecklistForm').classList.remove('hidden');
+        if (!skipClear) {
+            document.getElementById('checklistName').value = '';
+            document.getElementById('checklistSteps').value = '';
+            editingChecklistId = null;
+        }
+    }
+    
+    function cancelChecklistForm() {
+        document.getElementById('newChecklistForm').classList.add('hidden');
+        editingChecklistId = null;
+    }
+    
+    function renderCustomTemplatesList() {
+        const list = document.getElementById('customTemplatesList');
+        if (customTemplates.length === 0) {
+            list.innerHTML = '<p class="text-gray-400 text-sm col-span-2">No custom templates yet. Create one by checking "Save as Template" when saving a checklist.</p>';
+            return;
+        }
+        
+        list.innerHTML = customTemplates.map(template => `
+            <div class="data-card cursor-pointer relative group">
+                <div onclick="loadCustomTemplate(${template.id})">
+                    <h4 class="font-semibold text-purple-400 mb-2">💾 ${template.name}</h4>
+                    <p class="text-sm text-gray-400">${template.steps.length} steps</p>
+                </div>
+                <button onclick="deleteCustomTemplate(${template.id})" class="absolute top-2 right-2 text-red-400 hover:text-red-300 opacity-0 group-hover:opacity-100 transition-opacity">
+                    🗑️
+                </button>
+            </div>
+        `).join('');
+    }
+    
+    function loadCustomTemplate(templateId) {
+        const template = customTemplates.find(t => t.id === templateId);
+        if (template) {
+            document.getElementById('checklistName').value = template.name;
+            document.getElementById('checklistSteps').value = template.steps.join('\n');
+            closeTemplatesModal();
+            showNewChecklistForm(true); // Don't clear the fields we just filled!
+        }
+    }
+    
+    function deleteCustomTemplate(templateId) {
+        if (confirm('Are you sure you want to delete this custom template?')) {
+            customTemplates = customTemplates.filter(t => t.id !== templateId);
+            saveCustomTemplatesToStorage();
+            renderCustomTemplatesList();
+        }
+    }
+    
+    function showPredefinedTemplates() {
+        renderCustomTemplatesList();
+        document.getElementById('templatesModal').classList.remove('hidden');
+    }
+    
+    function closeTemplatesModal() {
+        document.getElementById('templatesModal').classList.add('hidden');
+    }
+    
+    function loadTemplate(templateId) {
+        const template = checklistTemplates[templateId];
+        document.getElementById('checklistName').value = template.name;
+        document.getElementById('checklistSteps').value = template.steps.join('\n');
+        closeTemplatesModal();
+        showNewChecklistForm();
+    }
+    
+    function saveChecklist() {
+        const name = document.getElementById('checklistName').value.trim();
+        const stepsText = document.getElementById('checklistSteps').value.trim();
+        const saveAsTemplate = document.getElementById('saveAsTemplate').checked;
+        
+        if (!name || !stepsText) {
+            alert('Please enter a checklist name and at least one step.');
+            return;
+        }
+        
+        const steps = stepsText.split('\n').filter(s => s.trim()).map(s => ({
+            text: s.trim(),
+            checked: false
+        }));
+        
+        if (saveAsTemplate) {
+            // Save as custom template
+            customTemplates.push({
+                id: Date.now(),
+                name: name,
+                description: 'Custom template',
+                steps: steps.map(s => s.text)
+            });
+            saveCustomTemplatesToStorage();
+            alert('✅ Template saved successfully!');
+        }
+        
+        if (editingChecklistId !== null) {
+            // Update existing checklist
+            const index = checklists.findIndex(c => c.id === editingChecklistId);
+            checklists[index].name = name;
+            checklists[index].steps = steps;
+        } else {
+            // Create new checklist
+            checklists.push({
+                id: Date.now(),
+                name: name,
+                steps: steps,
+                createdAt: new Date().toISOString()
+            });
+        }
+        
+        saveChecklistsToStorage();
+        renderChecklists();
+        cancelChecklistForm();
+    }
+    
+    function editChecklist(id) {
+        const checklist = checklists.find(c => c.id === id);
+        if (!checklist) return;
+        
+        editingChecklistId = id;
+        document.getElementById('checklistName').value = checklist.name;
+        document.getElementById('checklistSteps').value = checklist.steps.map(s => s.text).join('\n');
+        showNewChecklistForm(true);
+    }
+    
+    function deleteChecklist(id) {
+        if (!confirm('Are you sure you want to delete this checklist?')) return;
+        
+        checklists = checklists.filter(c => c.id !== id);
+        saveChecklistsToStorage();
+        renderChecklists();
+    }
+    
+    function toggleStep(checklistId, stepIndex) {
+        const checklist = checklists.find(c => c.id === checklistId);
+        if (!checklist) return;
+        
+        checklist.steps[stepIndex].checked = !checklist.steps[stepIndex].checked;
+        saveChecklistsToStorage();
+        renderChecklists();
+    }
+    
+    function resetChecklist(id) {
+        const checklist = checklists.find(c => c.id === id);
+        if (!checklist) return;
+        
+        checklist.steps.forEach(step => step.checked = false);
+        saveChecklistsToStorage();
+        renderChecklists();
+    }
+    
+    function renderChecklists() {
+        const container = document.getElementById('checklistsList');
+        const emptyState = document.getElementById('checklistsEmptyState');
+        
+        if (checklists.length === 0) {
+            container.innerHTML = '';
+            emptyState.classList.remove('hidden');
+            return;
+        }
+        
+        emptyState.classList.add('hidden');
+        
+        container.innerHTML = checklists.map(checklist => {
+            const completedCount = checklist.steps.filter(s => s.checked).length;
+            const totalCount = checklist.steps.length;
+            const progress = totalCount > 0 ? (completedCount / totalCount * 100).toFixed(0) : 0;
+            
+            return `
+                <div class="glass-card p-6">
+                    <div class="flex justify-between items-start mb-4">
+                        <div class="flex-1">
+                            <h3 class="text-xl font-bold text-green-400 mb-2">${checklist.name}</h3>
+                            <div class="flex items-center gap-4 text-sm text-gray-400">
+                                <span>${completedCount}/${totalCount} completed</span>
+                                <span>${progress}%</span>
+                            </div>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="resetChecklist(${checklist.id})" class="px-3 py-1 rounded bg-amber-500/20 text-amber-400 hover:bg-amber-500/30 text-sm" title="Reset all">
+                                🔄
+                            </button>
+                            <button onclick="editChecklist(${checklist.id})" class="px-3 py-1 rounded bg-cyan-500/20 text-cyan-400 hover:bg-cyan-500/30 text-sm">
+                                ✏️
+                            </button>
+                            <button onclick="deleteChecklist(${checklist.id})" class="px-3 py-1 rounded bg-red-500/20 text-red-400 hover:bg-red-500/30 text-sm">
+                                🗑️
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="w-full bg-gray-700 rounded-full h-2 mb-4">
+                        <div class="bg-green-500 h-2 rounded-full transition-all" style="width: ${progress}%"></div>
+                    </div>
+                    
+                    <div class="space-y-2">
+                        ${checklist.steps.map((step, index) => `
+                            <label class="flex items-start gap-3 p-3 rounded-lg hover:bg-white/5 cursor-pointer transition-all ${
+                                step.checked ? 'opacity-50' : ''
+                            }">
+                                <input 
+                                    type="checkbox" 
+                                    ${step.checked ? 'checked' : ''}
+                                    onchange="toggleStep(${checklist.id}, ${index})"
+                                    class="mt-1 w-5 h-5 rounded border-gray-600 text-green-500 focus:ring-green-500 focus:ring-offset-gray-900"
+                                >
+                                <span class="flex-1 ${step.checked ? 'line-through text-gray-500' : 'text-gray-200'}">
+                                    ${step.text}
+                                </span>
+                            </label>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+    
+    function saveChecklistsToStorage() {
+        localStorage.setItem('checklists', JSON.stringify(checklists));
+    }
+    
+    function loadChecklistsFromStorage() {
+        const saved = localStorage.getItem('checklists');
+        if (saved) {
+            checklists = JSON.parse(saved);
+            renderChecklists();
+        }
+    }
+    
+    function saveCustomTemplatesToStorage() {
+        localStorage.setItem('customTemplates', JSON.stringify(customTemplates));
+    }
+    
+    function loadCustomTemplatesFromStorage() {
+        const saved = localStorage.getItem('customTemplates');
+        if (saved) {
+            customTemplates = JSON.parse(saved);
+        }
+    }
+
+    // =========================================================================
+    // REFERENCE CARD MANAGEMENT
+    // =========================================================================
+    let referenceData = {
+        '787': [
+            {
+                title: 'PREFLIGHT',
+                items: ['✓ MIN OXYGEN: 1200 PSI', '✓ MIN OIL: 12L']
+            },
+            {
+                title: 'AFTER START',
+                items: ['✓ WAIT 10s before flaps after Eng start', '✓ REMOVE SEC ENG IND. AFTER START', '✓ USE VSD']
+            },
+            {
+                title: 'RETI',
+                items: ['✓ START APU BEFORE SINGLE ENG TAXI']
+            },
+            {
+                title: 'SHUTDOWN',
+                items: ['✓ IDLE thrust 30s before shutdown']
+            }
+        ],
+        '777': [
+            {
+                title: 'PREFLIGHT',
+                items: [
+                    '✓ MIN CREW OXYGEN: 1100 PSI',
+                    '✓ MIN PAX OXYGEN:',
+                    '  • A7-BOA - A7-BOD, A7-BOH - A7-BOI: 1000 PSI',
+                    '  • A7-BOE - A7-BOG: 1510 PSI',
+                    '✓ MIN OIL: 17L'
+                ]
+            },
+            {
+                title: 'BEFORE START',
+                items: ['✓ Note: Wait 20 seconds before turning the Center 1 and Center 2 AIR DEMAND pump selectors from OFF to AUTO.']
+            }
+        ]
+    };
+    
+    let currentRefAircraft = '787';
+    let editingRefSectionIndex = null;
+    
+    function renderReferenceCard() {
+        const aircraft = currentRefAircraft;
+        const container = document.getElementById(`ref${aircraft}`);
+        
+        if (!referenceData[aircraft] || referenceData[aircraft].length === 0) {
+            container.innerHTML = '<div class="text-gray-400 text-center py-8">No sections yet. Click "Add New Section" to create one.</div>';
+            return;
+        }
+        
+        container.innerHTML = referenceData[aircraft].map((section, index) => `
+            <div class="mb-6 pb-4 border-b border-gray-700 last:border-0">
+                <div class="flex justify-between items-center mb-3">
+                    <h3 class="text-lg font-semibold text-amber-400">${section.title}</h3>
+                    <div class="flex gap-2">
+                        <button onclick="editReferenceSection(${index})" class="text-cyan-400 hover:text-cyan-300 text-sm px-3 py-1 rounded bg-cyan-900 bg-opacity-30">
+                            ✏️ Edit
+                        </button>
+                        <button onclick="deleteReferenceSection(${index})" class="text-red-400 hover:text-red-300 text-sm px-3 py-1 rounded bg-red-900 bg-opacity-30">
+                            🗑️ Delete
+                        </button>
+                    </div>
+                </div>
+                ${section.items.map(item => `<div class="reference-item">${item}</div>`).join('')}
+            </div>
+        `).join('');
+        
+        saveReferenceDataToStorage();
+    }
+    
+    function showAddSectionForm() {
+        editingRefSectionIndex = null;
+        document.getElementById('refModalTitle').textContent = 'Add New Section';
+        document.getElementById('refSectionTitle').value = '';
+        document.getElementById('refSectionItems').value = '';
+        document.getElementById('refSectionModal').classList.remove('hidden');
+    }
+    
+    function editReferenceSection(index) {
+        editingRefSectionIndex = index;
+        const aircraft = currentRefAircraft;
+        const section = referenceData[aircraft][index];
+        
+        document.getElementById('refModalTitle').textContent = 'Edit Section';
+        document.getElementById('refSectionTitle').value = section.title;
+        document.getElementById('refSectionItems').value = section.items.join('\n');
+        document.getElementById('refSectionModal').classList.remove('hidden');
+    }
+    
+    function deleteReferenceSection(index) {
+        if (!confirm('Are you sure you want to delete this section?')) return;
+        
+        const aircraft = currentRefAircraft;
+        referenceData[aircraft].splice(index, 1);
+        renderReferenceCard();
+    }
+    
+    function saveReferenceSection() {
+        const title = document.getElementById('refSectionTitle').value.trim();
+        const itemsText = document.getElementById('refSectionItems').value.trim();
+        
+        if (!title) {
+            alert('Please enter a section title');
+            return;
+        }
+        
+        if (!itemsText) {
+            alert('Please enter at least one item');
+            return;
+        }
+        
+        const items = itemsText.split('\n').filter(item => item.trim());
+        const aircraft = currentRefAircraft;
+        
+        if (editingRefSectionIndex !== null) {
+            // Edit existing
+            referenceData[aircraft][editingRefSectionIndex] = { title, items };
+        } else {
+            // Add new
+            if (!referenceData[aircraft]) {
+                referenceData[aircraft] = [];
+            }
+            referenceData[aircraft].push({ title, items });
+        }
+        
+        renderReferenceCard();
+        closeRefSectionModal();
+    }
+    
+    function closeRefSectionModal() {
+        document.getElementById('refSectionModal').classList.add('hidden');
+        editingRefSectionIndex = null;
+    }
+    
+    function toggleReferenceCard() {
+        const content = document.getElementById('referenceCardContent');
+        const icon = document.getElementById('refToggleIcon');
+        
+        if (content.style.display === 'none') {
+            // Expand
+            content.style.display = 'block';
+            icon.textContent = '▼'; // Down arrow
+            localStorage.setItem('referenceCardExpanded', 'true');
+        } else {
+            // Collapse
+            content.style.display = 'none';
+            icon.textContent = '▶'; // Right arrow
+            localStorage.setItem('referenceCardExpanded', 'false');
+        }
+    }
+    
+    function saveReferenceDataToStorage() {
+        localStorage.setItem('referenceData', JSON.stringify(referenceData));
+    }
+    
+    function loadReferenceDataFromStorage() {
+        const saved = localStorage.getItem('referenceData');
+        if (saved) {
+            referenceData = JSON.parse(saved);
+        }
+    }
+
+    // =========================================================================
+    // FLIGHT TIMES CALCULATOR
+    // =========================================================================
+    function calculateFlightTimes() {
+        const outTime = document.getElementById('outTime').value;
+        const offTime = document.getElementById('offTime').value;
+        const onTime = document.getElementById('onTime').value;
+        const inTime = document.getElementById('inTime').value;
+        
+        if (!outTime || !offTime || !onTime || !inTime) return;
+        
+        // Calculate Flight Time (OFF to ON)
+        const flightTime = calculateTimeDifference(offTime, onTime);
+        document.getElementById('flightTimeResult').textContent = formatTime(flightTime);
+        
+        // Calculate Block Time (OUT to IN)
+        const blockTime = calculateTimeDifference(outTime, inTime);
+        document.getElementById('blockTimeResult').textContent = formatTime(blockTime);
+    }
+    
+    function calculateTimeDifference(startTime, endTime) {
+        const [startHour, startMin] = startTime.split(':').map(Number);
+        const [endHour, endMin] = endTime.split(':').map(Number);
+        
+        let startMinutes = startHour * 60 + startMin;
+        let endMinutes = endHour * 60 + endMin;
+        
+        // Handle crossing midnight
+        if (endMinutes < startMinutes) {
+            endMinutes += 24 * 60;
+        }
+        
+        return endMinutes - startMinutes;
+    }
+    
+    function formatTime(minutes) {
+        const hours = Math.floor(minutes / 60);
+        const mins = minutes % 60;
+        return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+    }
+    
+    function clearFlightTimes() {
+        document.getElementById('outTime').value = '';
+        document.getElementById('offTime').value = '';
+        document.getElementById('onTime').value = '';
+        document.getElementById('inTime').value = '';
+        document.getElementById('flightTimeResult').textContent = '--:--';
+        document.getElementById('blockTimeResult').textContent = '--:--';
+    }
+    
+    // =========================================================================
+    // REST PERIOD CALCULATOR
+    // =========================================================================
+    let restCount = 2;
+    
+    function setRestCount(count) {
+        restCount = count;
+        
+        // Update button styles
+        const rest2Btn = document.getElementById('rest2Btn');
+        const rest3Btn = document.getElementById('rest3Btn');
+        
+        if (count === 2) {
+            rest2Btn.className = 'flex-1 py-3 rounded-lg font-semibold transition bg-purple-600 border-2 border-purple-500';
+            rest3Btn.className = 'flex-1 py-3 rounded-lg font-semibold transition bg-gray-700 border-2 border-gray-600';
+        } else {
+            rest2Btn.className = 'flex-1 py-3 rounded-lg font-semibold transition bg-gray-700 border-2 border-gray-600';
+            rest3Btn.className = 'flex-1 py-3 rounded-lg font-semibold transition bg-purple-600 border-2 border-purple-500';
+        }
+        
+        calculateRestPeriods();
+    }
+    
+    function calculateRestPeriods() {
+        const startTime = document.getElementById('restStart').value;
+        const endTime = document.getElementById('restEnd').value;
+        
+        if (!startTime || !endTime) return;
+        
+        // Calculate total rest duration
+        const totalMinutes = calculateTimeDifference(startTime, endTime);
+        const totalHours = Math.floor(totalMinutes / 60);
+        const totalMins = totalMinutes % 60;
+        
+        document.getElementById('totalRestDuration').textContent = 
+            `${totalHours}h ${String(totalMins).padStart(2, '0')}m`;
+        
+        // Calculate individual rest periods
+        const restDuration = totalMinutes / restCount;
+        const [startHour, startMin] = startTime.split(':').map(Number);
+        
+        let currentMinutes = startHour * 60 + startMin;
+        const restPeriods = [];
+        
+        for (let i = 0; i < restCount; i++) {
+            const restStart = currentMinutes;
+            currentMinutes += restDuration;
+            const restEnd = currentMinutes;
+            
+            const startH = Math.floor(restStart / 60) % 24;
+            const startM = Math.floor(restStart % 60);
+            const endH = Math.floor(restEnd / 60) % 24;
+            const endM = Math.floor(restEnd % 60);
+            
+            const durationH = Math.floor(restDuration / 60);
+            const durationM = Math.floor(restDuration % 60);
+            
+            restPeriods.push({
+                number: i + 1,
+                start: `${String(startH).padStart(2, '0')}:${String(startM).padStart(2, '0')}`,
+                end: `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`,
+                duration: `${durationH}h ${String(durationM).padStart(2, '0')}m`
+            });
+        }
+        
+        // Display rest periods
+        const resultContainer = document.getElementById('restPeriodsResult');
+        resultContainer.innerHTML = restPeriods.map(rest => `
+            <div class="data-card">
+                <div class="flex justify-between items-center">
+                    <div>
+                        <div class="text-sm text-gray-400">${getOrdinal(rest.number)} Rest</div>
+                        <div class="text-xl font-bold accent-purple">${rest.start} - ${rest.end}</div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-sm text-gray-400">Duration</div>
+                        <div class="text-lg font-semibold accent-cyan">${rest.duration}</div>
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    }
+    
+    function getOrdinal(num) {
+        if (num === 1) return '1st';
+        if (num === 2) return '2nd';
+        if (num === 3) return '3rd';
+        return `${num}th`;
+    }
+    
+    function clearRestPeriods() {
+        document.getElementById('restStart').value = '';
+        document.getElementById('restEnd').value = '';
+        document.getElementById('totalRestDuration').textContent = '--:--';
+        document.getElementById('restPeriodsResult').innerHTML = '';
+    }
+
+    // =========================================================================
+    // DUTY TIME CALCULATOR
+    // =========================================================================
+    function calculateDutyTime() {
+        const reportTime = document.getElementById('reportTime').value;
+        const offDutyTime = document.getElementById('offDutyTime').value;
+        const maxFDP = parseInt(document.getElementById('maxFDP').value) || 13;
+        
+        if (!reportTime || !offDutyTime) return;
+        
+        // Calculate duty time
+        const dutyMinutes = calculateTimeDifference(reportTime, offDutyTime);
+        const dutyHours = Math.floor(dutyMinutes / 60);
+        const dutyMins = dutyMinutes % 60;
+        
+        document.getElementById('dutyTimeResult').textContent = 
+            `${String(dutyHours).padStart(2, '0')}:${String(dutyMins).padStart(2, '0')}`;
+        
+        // Calculate time remaining until max FDP
+        const maxFDPMinutes = maxFDP * 60;
+        const remainingMinutes = maxFDPMinutes - dutyMinutes;
+        
+        if (remainingMinutes >= 0) {
+            const remHours = Math.floor(remainingMinutes / 60);
+            const remMins = remainingMinutes % 60;
+            document.getElementById('timeRemainingResult').textContent = 
+                `${String(remHours).padStart(2, '0')}:${String(remMins).padStart(2, '0')}`;
+            document.getElementById('fdpWarning').classList.add('hidden');
+        } else {
+            document.getElementById('timeRemainingResult').textContent = '00:00';
+            document.getElementById('fdpWarning').classList.remove('hidden');
+        }
+        
+        // Calculate minimum rest required (typically duty time or 12 hours, whichever is greater)
+        const minRestMinutes = Math.max(dutyMinutes, 12 * 60);
+        const minRestHours = Math.floor(minRestMinutes / 60);
+        const minRestMins = minRestMinutes % 60;
+        
+        document.getElementById('minRestResult').textContent = 
+            `${String(minRestHours).padStart(2, '0')}:${String(minRestMins).padStart(2, '0')}`;
+    }
+    
+    function clearDutyTime() {
+        document.getElementById('reportTime').value = '';
+        document.getElementById('offDutyTime').value = '';
+        document.getElementById('maxFDP').value = '13';
+        document.getElementById('dutyTimeResult').textContent = '--:--';
+        document.getElementById('timeRemainingResult').textContent = '--:--';
+        document.getElementById('minRestResult').textContent = '--:--';
+        document.getElementById('fdpWarning').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // TIME ZONE CONVERTER
+    // =========================================================================
+    
+    // Airport timezone database (major airports)
+    const airportTimezones = {
+        // Middle East
+        'OTHH': { name: 'Doha', offset: 3, dst: false },
+        'OMDB': { name: 'Dubai', offset: 4, dst: false },
+        'OMAA': { name: 'Abu Dhabi', offset: 4, dst: false },
+        'OERK': { name: 'Riyadh', offset: 3, dst: false },
+        'OEJN': { name: 'Jeddah', offset: 3, dst: false },
+        'OKBK': { name: 'Kuwait', offset: 3, dst: false },
+        'OTBD': { name: 'Doha (Old)', offset: 3, dst: false },
+        
+        // Europe
+        'EGLL': { name: 'London', offset: 0, dst: true },
+        'LFPG': { name: 'Paris', offset: 1, dst: true },
+        'EDDF': { name: 'Frankfurt', offset: 1, dst: true },
+        'LEMD': { name: 'Madrid', offset: 1, dst: true },
+        'LIRF': { name: 'Rome', offset: 1, dst: true },
+        'EHAM': { name: 'Amsterdam', offset: 1, dst: true },
+        'LOWW': { name: 'Vienna', offset: 1, dst: true },
+        'LSZH': { name: 'Zurich', offset: 1, dst: true },
+        
+        // Asia
+        'VHHH': { name: 'Hong Kong', offset: 8, dst: false },
+        'WSSS': { name: 'Singapore', offset: 8, dst: false },
+        'VTBS': { name: 'Bangkok', offset: 7, dst: false },
+        'WMKK': { name: 'Kuala Lumpur', offset: 8, dst: false },
+        'RJAA': { name: 'Tokyo', offset: 9, dst: false },
+        'RKSI': { name: 'Seoul', offset: 9, dst: false },
+        'RPLL': { name: 'Manila', offset: 8, dst: false },
+        'VVNB': { name: 'Hanoi', offset: 7, dst: false },
+        'WIII': { name: 'Jakarta', offset: 7, dst: false },
+        
+        // India
+        'VABB': { name: 'Mumbai', offset: 5.5, dst: false },
+        'VIDP': { name: 'Delhi', offset: 5.5, dst: false },
+        'VOBL': { name: 'Bengaluru', offset: 5.5, dst: false },
+        'VOMM': { name: 'Chennai', offset: 5.5, dst: false },
+        'VECC': { name: 'Kolkata', offset: 5.5, dst: false },
+        'VOHS': { name: 'Hyderabad', offset: 5.5, dst: false },
+        'VOCL': { name: 'Kochi', offset: 5.5, dst: false },
+        'VOGO': { name: 'Goa', offset: 5.5, dst: false },
+        
+        // China
+        'ZBAA': { name: 'Beijing', offset: 8, dst: false },
+        'ZSPD': { name: 'Shanghai Pudong', offset: 8, dst: false },
+        'ZSSS': { name: 'Shanghai Hongqiao', offset: 8, dst: false },
+        'ZGGG': { name: 'Guangzhou', offset: 8, dst: false },
+        'ZGSZ': { name: 'Shenzhen', offset: 8, dst: false },
+        'ZUUU': { name: 'Chengdu', offset: 8, dst: false },
+        'ZUCK': { name: 'Chongqing', offset: 8, dst: false },
+        'ZLXY': { name: 'Xi\'an', offset: 8, dst: false },
+        'ZYHB': { name: 'Harbin', offset: 8, dst: false },
+        'ZWWW': { name: 'Urumqi', offset: 8, dst: false },
+        
+        // Africa
+        'HECA': { name: 'Cairo', offset: 2, dst: false },
+        'FACT': { name: 'Cape Town', offset: 2, dst: false },
+        'FAOR': { name: 'Johannesburg', offset: 2, dst: false },
+        'DNAA': { name: 'Abuja', offset: 1, dst: false },
+        'DNMM': { name: 'Lagos', offset: 1, dst: false },
+        
+        // Americas - North America
+        'KJFK': { name: 'New York', offset: -5, dst: true },
+        'KORD': { name: 'Chicago', offset: -6, dst: true },
+        'KLAX': { name: 'Los Angeles', offset: -8, dst: true },
+        'KATL': { name: 'Atlanta', offset: -5, dst: true },
+        'KIAH': { name: 'Houston', offset: -6, dst: true },
+        'KDFW': { name: 'Dallas', offset: -6, dst: true },
+        'KMIA': { name: 'Miami', offset: -5, dst: true },
+        'KSEA': { name: 'Seattle', offset: -8, dst: true },
+        'KBOS': { name: 'Boston', offset: -5, dst: true },
+        'KSFO': { name: 'San Francisco', offset: -8, dst: true },
+        
+        // Americas - South America
+        'SBGR': { name: 'São Paulo Guarulhos', offset: -3, dst: false },
+        'SBGL': { name: 'Rio de Janeiro Galeão', offset: -3, dst: false },
+        'SBBR': { name: 'Brasília', offset: -3, dst: false },
+        'SBRF': { name: 'Recife', offset: -3, dst: false },
+        'SBFZ': { name: 'Fortaleza', offset: -3, dst: false },
+        'SBSV': { name: 'Salvador', offset: -3, dst: false },
+        'SBCF': { name: 'Belo Horizonte', offset: -3, dst: false },
+        'SBCT': { name: 'Curitiba', offset: -3, dst: false },
+        'SBPA': { name: 'Porto Alegre', offset: -3, dst: false },
+        'SBKP': { name: 'Campinas', offset: -3, dst: false },
+        'SAEZ': { name: 'Buenos Aires', offset: -3, dst: false },
+        'SCEL': { name: 'Santiago', offset: -3, dst: false },
+        
+        // Oceania - Australia
+        'YSSY': { name: 'Sydney', offset: 10, dst: true },
+        'YMML': { name: 'Melbourne', offset: 10, dst: true },
+        'YBBN': { name: 'Brisbane', offset: 10, dst: false },
+        'YPPH': { name: 'Perth', offset: 8, dst: false },
+        'YPAD': { name: 'Adelaide', offset: 9.5, dst: true },
+        'YSCB': { name: 'Canberra', offset: 10, dst: true },
+        'YPDN': { name: 'Darwin', offset: 9.5, dst: false },
+        'YBCS': { name: 'Gold Coast', offset: 10, dst: false },
+        
+        // Oceania - New Zealand & Pacific
+        'NZAA': { name: 'Auckland', offset: 12, dst: true },
+        'NZCH': { name: 'Christchurch', offset: 12, dst: true },
+        'NZWN': { name: 'Wellington', offset: 12, dst: true }
+    };
+    
+    function convertTimeZones() {
+        const referenceTime = document.getElementById('referenceTime').value;
+        const depAirport = document.getElementById('depAirport').value.toUpperCase();
+        const arrAirport = document.getElementById('arrAirport').value.toUpperCase();
+        
+        if (!referenceTime) return;
+        
+        // Parse reference time
+        const [hours, minutes] = referenceTime.split(':').map(Number);
+        
+        // Assume reference time is UTC
+        document.getElementById('utcTime').textContent = referenceTime;
+        
+        // Convert to departure local time
+        if (depAirport && airportTimezones[depAirport]) {
+            const depTz = airportTimezones[depAirport];
+            const depLocalMinutes = (hours * 60 + minutes) + (depTz.offset * 60);
+            const depLocalHours = Math.floor(depLocalMinutes / 60) % 24;
+            const depLocalMins = depLocalMinutes % 60;
+            
+            document.getElementById('depLocalTime').textContent = 
+                `${String(depLocalHours < 0 ? depLocalHours + 24 : depLocalHours).padStart(2, '0')}:${String(depLocalMins).padStart(2, '0')}`;
+            document.getElementById('depTimezone').textContent = 
+                `${depTz.name} (UTC${depTz.offset >= 0 ? '+' : ''}${depTz.offset})`;
+        } else {
+            document.getElementById('depLocalTime').textContent = '--:--';
+            document.getElementById('depTimezone').textContent = depAirport ? 'Airport not found' : '-';
+        }
+        
+        // Convert to arrival local time
+        if (arrAirport && airportTimezones[arrAirport]) {
+            const arrTz = airportTimezones[arrAirport];
+            const arrLocalMinutes = (hours * 60 + minutes) + (arrTz.offset * 60);
+            const arrLocalHours = Math.floor(arrLocalMinutes / 60) % 24;
+            const arrLocalMins = arrLocalMinutes % 60;
+            
+            document.getElementById('arrLocalTime').textContent = 
+                `${String(arrLocalHours < 0 ? arrLocalHours + 24 : arrLocalHours).padStart(2, '0')}:${String(arrLocalMins).padStart(2, '0')}`;
+            document.getElementById('arrTimezone').textContent = 
+                `${arrTz.name} (UTC${arrTz.offset >= 0 ? '+' : ''}${arrTz.offset})`;
+        } else {
+            document.getElementById('arrLocalTime').textContent = '--:--';
+            document.getElementById('arrTimezone').textContent = arrAirport ? 'Airport not found' : '-';
+        }
+        
+        // Calculate time difference
+        if (depAirport && arrAirport && airportTimezones[depAirport] && airportTimezones[arrAirport]) {
+            const diff = airportTimezones[arrAirport].offset - airportTimezones[depAirport].offset;
+            const absDiff = Math.abs(diff);
+            const diffHours = Math.floor(absDiff);
+            const diffMins = (absDiff % 1) * 60;
+            
+            document.getElementById('timeDiff').textContent = 
+                `${diff >= 0 ? '+' : '-'}${diffHours}h ${diffMins > 0 ? diffMins + 'm' : ''}`;
+        } else {
+            document.getElementById('timeDiff').textContent = '-';
+        }
+    }
+    
+    function clearTimeZones() {
+        document.getElementById('referenceTime').value = '';
+        document.getElementById('depAirport').value = '';
+        document.getElementById('arrAirport').value = '';
+        document.getElementById('utcTime').textContent = '--:--';
+        document.getElementById('depLocalTime').textContent = '--:--';
+        document.getElementById('depTimezone').textContent = '-';
+        document.getElementById('arrLocalTime').textContent = '--:--';
+        document.getElementById('arrTimezone').textContent = '-';
+        document.getElementById('timeDiff').textContent = '-';
+    }
+    
+    function transferToPA() {
+        const arrLocalTime = document.getElementById('arrLocalTime').textContent;
+        
+        if (arrLocalTime === '--:--') {
+            alert('Please calculate the arrival local time first!');
+            return;
+        }
+        
+        // Transfer to PA Local Time field
+        document.getElementById('localTime').value = arrLocalTime;
+        
+        // Save to localStorage
+        saveToLocalStorage();
+        
+        // Update PA preview
+        updatePAPreview();
+        
+        // Show confirmation
+        alert('✅ Arrival local time transferred to PA Local Time field!');
+        
+        // Switch to PA Announcements tab
+        switchTab('pa');
+    }
+    
+    // =========================================================================
+    // INITIALIZATION
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+        loadTheme();
+        loadFromLocalStorage();
+        loadPATemplates();
+        
+        // Restore aircraft type preference
+        const savedAircraftType = localStorage.getItem('aircraftType') || 'B787';
+        setAircraftType(savedAircraftType);
+        
+        // Restore reference aircraft preference
+        const savedReferenceAircraft = localStorage.getItem('referenceAircraft') || '787';
+        setReferenceAircraft(savedReferenceAircraft);
+        
+        // Load checklists and custom templates
+        loadChecklistsFromStorage();
+        loadCustomTemplatesFromStorage();
+        
+        // Load reference card data
+        loadReferenceDataFromStorage();
+        renderReferenceCard();
+        
+        // Restore reference card collapse state
+        const refExpanded = localStorage.getItem('referenceCardExpanded');
+        if (refExpanded === 'false') {
+            document.getElementById('referenceCardContent').style.display = 'none';
+            document.getElementById('refToggleIcon').textContent = '▶';
+        }
+        
+        // Load notes
+        loadNotes();
+    });
+</script>
+
+<!-- PWA Service Worker Registration -->
+<script>
+    // Register service worker for PWA functionality
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('/service-worker.js')
+                .then((registration) => {
+                    console.log('[PWA] Service Worker registered successfully:', registration.scope);
+                    
+                    // Check for updates
+                    registration.addEventListener('updatefound', () => {
+                        const newWorker = registration.installing;
+                        newWorker.addEventListener('statechange', () => {
+                            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                                console.log('[PWA] New version available! Reload to update.');
+                                // You can show a notification to the user here
+                            }
+                        });
+                    });
+                })
+                .catch((error) => {
+                    console.log('[PWA] Service Worker registration failed:', error);
+                });
+        });
+    }
+    
+    // Handle install prompt
+    let deferredPrompt;
+    window.addEventListener('beforeinstallprompt', (e) => {
+        console.log('[PWA] Install prompt available');
+        e.preventDefault();
+        deferredPrompt = e;
+        // You can show a custom install button here
+    });
+    
+    // Track if app was installed
+    window.addEventListener('appinstalled', () => {
+        console.log('[PWA] App installed successfully!');
+        deferredPrompt = null;
+    });
+</script>
+
+</body>
+</html>
